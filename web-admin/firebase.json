@@ -8,12 +8,14 @@
         "authorizedRedirectUris": [
           "https://dukaanzaar.firebaseapp.com/__/auth/handler",
           "https://dukaanzaar.web.app/__/auth/handler",
+          "https://dukaanzaa25.web.app/__/auth/handler",
           "http://localhost:3000"
         ]
       }
     }
   },
   "hosting": {
+    "site": "dukaanzaa25",
     "public": "firebase-public",
     "cleanUrls": true,
     "trailingSlash": false,
