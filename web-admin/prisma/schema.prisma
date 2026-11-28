@@ -1,0 +1,90 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Tenant {
+  id        String   @id @default(uuid())
+  name      String
+  plan      String   @default("TRIAL")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branches  Branch[]
+  users     User[]
+  products  Product[]
+  outbox    OutboxEvent[]
+}
+
+model Branch {
+  id        String   @id @default(uuid())
+  tenantId  String
+  name      String
+  createdAt DateTime @default(now())
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  outbox    OutboxEvent[]
+  users     UserBranch[]
+}
+
+model User {
+  id        String   @id // Firebase UID
+  tenantId  String
+  email     String   @unique
+  role      String   @default("CASHIER") // OWNER, MANAGER, CASHIER, SUPER_ADMIN
+  createdAt DateTime @default(now())
+
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  branches  UserBranch[]
+}
+
+model UserBranch {
+  userId    String
+  branchId  String
+  user      User     @relation(fields: [userId], references: [id])
+  branch    Branch   @relation(fields: [branchId], references: [id])
+
+  @@id([userId, branchId])
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  tenantId    String
+  name        String
+  category    String?
+  archived    Boolean  @default(false)
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  variants    Variant[]
+}
+
+model Variant {
+  id          String   @id @default(uuid())
+  productId   String
+  name        String?
+  skuBarcode  String?
+  price       Int
+  cost        Int
+  basis       Int      // 1 (Piece), 1000 (Weight)
+  quantity    Int      @default(0)
+  archived    Boolean  @default(false)
+
+  product     Product  @relation(fields: [productId], references: [id])
+}
+
+model OutboxEvent {
+  id            String   @id @default(uuid())
+  operationId   String   @unique
+  tenantId      String
+  branchId      String?
+  eventType     String
+  payload       Json
+  createdAt     DateTime @default(now())
+
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+  branch        Branch?  @relation(fields: [branchId], references: [id])
+}

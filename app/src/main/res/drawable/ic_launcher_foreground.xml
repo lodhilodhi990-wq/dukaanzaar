@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.60"
+        android:scaleY="0.60">
+
+        <!-- Store Back Shelves (Navy Interior) -->
+        <path
+            android:fillColor="#0A2540"
+            android:pathData="M28,32 L80,32 L80,74 L28,74 Z" />
+
+        <!-- Interior Shelves (Wooden) -->
+        <path
+            android:fillColor="#D97706"
+            android:pathData="M28,48 L80,48 L80,50 L28,50 Z" />
+        <path
+            android:fillColor="#D97706"
+            android:pathData="M28,60 L80,60 L80,62 L28,62 Z" />
+
+        <!-- Shelved Items - Jars & Goods (Green, Yellow, Orange, White) -->
+        <path
+            android:fillColor="#10B981"
+            android:pathData="M32,42 L38,42 L38,48 L32,48 Z" />
+        <path
+            android:fillColor="#F59E0B"
+            android:pathData="M42,42 L48,42 L48,48 L42,48 Z" />
+        <path
+            android:fillColor="#EF4444"
+            android:pathData="M60,42 L65,42 L65,48 L60,48 Z" />
+        <path
+            android:fillColor="#10B981"
+            android:pathData="M68,42 L73,42 L73,48 L68,48 Z" />
+
+        <!-- Packages middle shelf -->
+        <path
+            android:fillColor="#F8FAFC"
+            android:pathData="M32,53 L37,53 L37,60 L32,60 Z" />
+        <path
+            android:fillColor="#F8FAFC"
+            android:pathData="M39,53 L44,53 L44,60 L39,60 Z" />
+        <path
+            android:fillColor="#E2E8F0"
+            android:pathData="M62,53 L68,53 L68,60 L62,60 Z" />
+        <path
+            android:fillColor="#E2E8F0"
+            android:pathData="M70,53 L76,53 L76,60 L70,60 Z" />
+
+        <!-- White Side Walls / Pillars -->
+        <path
+            android:fillColor="#F8FAFC"
+            android:pathData="M24,30 L30,30 L30,76 L24,76 Z" />
+        <path
+            android:fillColor="#F8FAFC"
+            android:pathData="M78,30 L84,30 L84,76 L78,76 Z" />
+
+        <!-- Store Signboard Top Banner (Blue with White DukaanZaar Text Base) -->
+        <path
+            android:fillColor="#0644CE"
+            android:pathData="M22,20 C22,18 24,16 26,16 L82,16 C84,16 86,18 86,20 L86,30 L22,30 Z" />
+
+        <!-- Banner Top Highlight Trim -->
+        <path
+            android:fillColor="#2563EB"
+            android:pathData="M22,16 L86,16 L86,18 L22,18 Z" />
+
+        <!-- "DukaanZaar" Signboard Monogram Text Symbol -->
+        <!-- D -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M26,20 L30,20 C32,20 33,21 33,23 C33,25 32,26 30,26 L26,26 Z M28,22 L28,24 L29.5,24 C30.5,24 31,23.5 31,23 C31,22.5 30.5,22 29.5,22 Z" />
+        <!-- u -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M34,22 L36,22 L36,25 C36,25.5 36.5,26 37,26 C37.5,26 38,25.5 38,25 L38,22 L40,22 L40,25 C40,26.5 38.5,27.5 37,27.5 C35.5,27.5 34,26.5 34,25 Z" />
+        <!-- k -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M41,19 L43,19 L43,23 L45,20 L47,20 L44.5,23.5 L47.5,27 L45,27 L43,24 L43,27 L41,27 Z" />
+        <!-- a -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M48,23 C48,22 49,21.5 50.5,21.5 C52,21.5 53,22 53,23 L53,27 L51.5,27 L51.5,26 C51,26.8 50,27.2 49,27 C48,26.8 47.5,26 47.5,25 C47.5,23.8 48.5,23.2 50,23.2 L51.5,23.2 L51.5,23 C51.5,22.5 51,22.2 50.2,22.2 C49.5,22.2 49,22.5 48.8,23 Z M51.5,24.2 L50.2,24.2 C49.5,24.2 49,24.5 49,25 C49,25.5 49.5,25.8 50,25.8 C50.8,25.8 51.5,25.2 51.5,24.5 Z" />
+        <!-- a -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M54,23 C54,22 55,21.5 56.5,21.5 C58,21.5 59,22 59,23 L59,27 L57.5,27 L57.5,26 C57,26.8 56,27.2 55,27 C54,26.8 53.5,26 53.5,25 C53.5,23.8 54.5,23.2 56,23.2 L57.5,23.2 L57.5,23 C57.5,22.5 57,22.2 56.2,22.2 C55.5,22.2 55,22.5 54.8,23 Z M57.5,24.2 L56.2,24.2 C55.5,24.2 55,24.5 55,25 C55,25.5 55.5,25.8 56,25.8 C56.8,25.8 57.5,25.2 57.5,24.5 Z" />
+        <!-- n -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M60,22 L62,22 L62,23 C62.5,22.2 63.5,21.8 64.5,22 C65.5,22.2 66,23 66,24.2 L66,27 L64,27 L64,24.5 C64,23.8 63.5,23.5 63,23.5 C62.3,23.5 62,24 62,24.8 L62,27 L60,27 Z" />
+        <!-- Z -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M67,20 L73,20 L69,25 L73,25 L73,27 L67,27 L71,22 L67,22 Z" />
+        <!-- a -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M74,23 C74,22 75,21.5 76.5,21.5 C78,21.5 79,22 79,23 L79,27 L77.5,27 L77.5,26 C77,26.8 76,27.2 75,27 C74,26.8 73.5,26 73.5,25 C73.5,23.8 74.5,23.2 76,23.2 L77.5,23.2 L77.5,23 C77.5,22.5 77,22.2 76.2,22.2 C75.5,22.2 75,22.5 74.8,23 Z" />
+        <!-- r -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M80,22 L82,22 L82,23.2 C82.5,22.3 83.2,22 84,22 L84,24 C83.2,24 82.5,24.5 82,25.2 L82,27 L80,27 Z" />
+
+        <!-- Blue & White Striped Awning Canopy -->
+        <path
+            android:fillColor="#0644CE"
+            android:pathData="M20,30 C20,30 22,30 25,30 L27,42 C24,42 21,41 20,40 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M25,30 L34,30 L35,42 C32,43 28,43 27,42 Z" />
+        <path
+            android:fillColor="#0644CE"
+            android:pathData="M34,30 L43,30 L44,42 C41,43 37,43 35,42 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M43,30 L52,30 L53,42 C50,43 46,43 44,42 Z" />
+        <path
+            android:fillColor="#0644CE"
+            android:pathData="M52,30 L61,30 L62,42 C59,43 55,43 53,42 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M61,30 L70,30 L71,42 C68,43 64,43 62,42 Z" />
+        <path
+            android:fillColor="#0644CE"
+            android:pathData="M70,30 L79,30 L79,42 C77,43 73,43 71,42 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M79,30 L88,30 C87,31 88,40 88,40 C87,41 82,42 79,42 Z" />
+
+        <!-- Awning Bottom Scallop Trim Shadows -->
+        <path
+            android:fillColor="#0B192C"
+            android:fillAlpha="0.2"
+            android:pathData="M20,40 C22,43 26,43 28,41 C30,43 34,43 36,41 C38,43 42,43 44,41 C46,43 50,43 52,41 C54,43 58,43 60,41 C62,43 66,43 68,41 C70,43 74,43 76,41 C78,43 82,43 84,41 L88,40 L88,42 L20,42 Z" />
+
+        <!-- Wooden Store Counter Top (`#D97706` / `#B45309`) -->
+        <path
+            android:fillColor="#D97706"
+            android:pathData="M22,72 L86,72 C87.5,72 88,73 88,74 L88,77 C88,78 87,79 85,79 L23,79 C21,79 20,78 20,77 L20,74 C20,73 20.5,72 22,72 Z" />
+
+        <!-- Store Front Base (Rich Royal Blue `#0644CE`) -->
+        <path
+            android:fillColor="#0644CE"
+            android:pathData="M23,79 L85,79 L85,92 C85,94 83,96 80,96 L28,96 C25,96 23,94 23,92 Z" />
+
+        <!-- Counter Front Panel Inset Detail -->
+        <path
+            android:fillColor="#0B192C"
+            android:fillAlpha="0.3"
+            android:pathData="M29,83 L79,83 C80,83 80.5,83.5 80.5,84.5 L80.5,91 C80.5,92 80,92.5 79,92.5 L29,92.5 C28,92.5 27.5,92 27.5,91 L27.5,84.5 C27.5,83.5 28,83 29,83 Z" />
+
+        <!-- POS Terminal Monitor (Placed on Counter Center) -->
+        <!-- Monitor Base Stand -->
+        <path
+            android:fillColor="#334155"
+            android:pathData="M44,72 L62,72 L60,67 L46,67 Z" />
+        <path
+            android:fillColor="#1E293B"
+            android:pathData="M48,67 L58,67 L57,60 L49,60 Z" />
+
+        <!-- Monitor Frame (Dark Gray/Black) -->
+        <path
+            android:fillColor="#0F172A"
+            android:pathData="M37,48 C37,46.5 38.5,45 40,45 L66,45 C67.5,45 69,46.5 69,48 L69,63 C69,64.5 67.5,66 66,66 L40,66 C38.5,66 37,64.5 37,63 Z" />
+
+        <!-- Display Screen (Bright Royal Blue `#0644CE`) -->
+        <path
+            android:fillColor="#0644CE"
+            android:pathData="M39,47 L67,47 L67,64 L39,64 Z" />
+
+        <!-- Large White Checkmark Symbol on Screen -->
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="3.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M46,55 L51,60 L60,50" />
+
+        <!-- Cardboard Shipping Box on Right Side of Counter -->
+        <path
+            android:fillColor="#D97706"
+            android:pathData="M68,64 L80,64 C81,64 82,65 82,66 L82,72 L66,72 L66,66 C66,65 67,64 68,64 Z" />
+        <path
+            android:fillColor="#F8FAFC"
+            android:fillAlpha="0.8"
+            android:pathData="M72,64 L76,64 L76,72 L72,72 Z" />
+
+    </group>
+
+</vector>
