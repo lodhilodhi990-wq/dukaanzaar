@@ -1,7 +1,16 @@
 import { useState } from 'react';
 import Link from 'next/link';
+import AuthGate from '../components/AuthGate';
 
 export default function SuperAdminPanel() {
+  return (
+    <AuthGate requiredRole="superadmin" title="Dukaanzaar Super Admin">
+      <SuperAdminPanelContent />
+    </AuthGate>
+  );
+}
+
+function SuperAdminPanelContent() {
   const [tenants, setTenants] = useState([
     { id: 'T-001', name: 'Shop Alpha', plan: 'PREMIUM', status: 'ACTIVE', maxBranches: 5, maxDevices: 10, syncFailures: 0 },
     { id: 'T-002', name: 'Beta Grocery', plan: 'TRIAL', status: 'GRACE', maxBranches: 2, maxDevices: 4, syncFailures: 1 }

@@ -10,6 +10,7 @@
   "dependencies": {
     "@prisma/client": "^7.10.1",
     "@supabase/supabase-js": "^2.119.2",
+    "firebase": "^13.4.0",
     "next": "14.2.3",
     "prisma": "^8.0.0-rc.36",
     "react": "18.3.1",

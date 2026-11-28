@@ -1,6 +1,15 @@
 import { useState, useEffect } from 'react';
+import AuthGate from '../../components/AuthGate';
 
 export default function MerchantDashboard() {
+  return (
+    <AuthGate requiredRole="merchant" title="Dukaanzaar Merchant Panel">
+      <MerchantDashboardContent />
+    </AuthGate>
+  );
+}
+
+function MerchantDashboardContent() {
   const [selectedBranch, setSelectedBranch] = useState('All Branches');
   const [dateFilter, setDateFilter] = useState('Today');
   const [events, setEvents] = useState([

@@ -11,7 +11,6 @@ export default function LandingPage() {
           <Link href="/businesses" style={{ textDecoration: 'none', color: '#4a5568', fontWeight: 500 }}>Businesses</Link>
           <Link href="/screenshots" style={{ textDecoration: 'none', color: '#4a5568', fontWeight: 500 }}>Screenshots</Link>
           <Link href="/pricing" style={{ textDecoration: 'none', color: '#4a5568', fontWeight: 500 }}>Pricing</Link>
-          <Link href="/merchant" style={{ textDecoration: 'none', color: '#0644ce', fontWeight: 600 }}>Merchant Panel</Link>
           <Link href="/download" style={{ padding: '0.5rem 1rem', backgroundColor: '#0644ce', color: '#ffffff', borderRadius: '0.375rem', textDecoration: 'none', fontWeight: 600 }}>Download App</Link>
         </nav>
       </header>
@@ -28,8 +27,8 @@ export default function LandingPage() {
           <Link href="/download" style={{ padding: '0.875rem 1.75rem', backgroundColor: '#0644ce', color: '#ffffff', borderRadius: '0.5rem', textDecoration: 'none', fontWeight: 700, fontSize: '1.1rem', boxShadow: '0 4px 6px -1px rgba(6, 68, 206, 0.2)' }}>
             Download Android App (APK)
           </Link>
-          <Link href="/merchant" style={{ padding: '0.875rem 1.75rem', backgroundColor: '#ffffff', color: '#0f172a', border: '1px solid #cbd5e1', borderRadius: '0.5rem', textDecoration: 'none', fontWeight: 600, fontSize: '1.1rem' }}>
-            Open Merchant Portal
+          <Link href="/features" style={{ padding: '0.875rem 1.75rem', backgroundColor: '#ffffff', color: '#0f172a', border: '1px solid #cbd5e1', borderRadius: '0.5rem', textDecoration: 'none', fontWeight: 600, fontSize: '1.1rem' }}>
+            Explore Features
           </Link>
         </div>
       </section>
@@ -65,7 +64,6 @@ export default function LandingPage() {
           <Link href="/help" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Help & FAQs</Link>
           <Link href="/terms" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Terms of Service</Link>
           <Link href="/privacy" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Privacy Policy</Link>
-          <Link href="/admin" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Super Admin</Link>
         </div>
         <p>© 2026 Dukaanzaar POS. All rights reserved. Karachi, Pakistan.</p>
       </footer>
