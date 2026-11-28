@@ -1,4 +1,18 @@
 {
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "DukaanZaar POS",
+        "supportEmail": "umarhayatlodhi25@gmail.com",
+        "authorizedRedirectUris": [
+          "https://dukaanzaar.firebaseapp.com/__/auth/handler",
+          "https://dukaanzaar.web.app/__/auth/handler",
+          "http://localhost:3000"
+        ]
+      }
+    }
+  },
   "hosting": {
     "public": "firebase-public",
     "cleanUrls": true,
