@@ -427,7 +427,7 @@ function SaasDashboard({ user, signOutUser }) {
               {MENU_ITEMS.find(m => m.id === activeTab)?.icon} {MENU_ITEMS.find(m => m.id === activeTab)?.label}
             </h1>
             <div style={{ fontSize: '0.85rem', color: '#64748b', marginTop: '2px' }}>
-              DukaanZaar Multi-Tenant SaaS · Firebase Live Hosting (`dukaanzaa25.web.app`)
+              DukaanZaar Multi-Tenant SaaS · Firebase Live Hosting (`dukaanzaar.web.app`)
             </div>
           </div>
           <div style={{ display: 'flex', gap: '0.6rem' }}>
