@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import AuthGate from './AuthGate';
 
 const STORAGE_KEY = 'dukaanzaar_saas_state_v2';
@@ -149,6 +151,7 @@ function SaasDashboard({ user, signOutUser }) {
   const [selectedShopId, setSelectedShopId] = useState('SHOP-101');
   const [msgLang, setMsgLang] = useState('roman_urdu');
   const [customMessage, setCustomMessage] = useState('');
+  const [cloudStatus, setCloudStatus] = useState('local');
 
   // WhatsApp QR & AI Agent state
   const [waConfig, setWaConfig] = useState({
@@ -170,18 +173,57 @@ function SaasDashboard({ user, signOutUser }) {
         if (parsed.shops) setShops(parsed.shops);
         if (parsed.plans) setPlans(parsed.plans);
         if (parsed.logs) setLogs(parsed.logs);
+        if (parsed.waConfig) setWaConfig(parsed.waConfig);
       }
     } catch {
       // ignore storage error
     }
+
+    getDoc(doc(db, 'saas_config', 'panel_state'))
+      .then((snap) => {
+        if (snap.exists()) {
+          const data = snap.data();
+          if (data.shops) setShops(data.shops);
+          if (data.plans) setPlans(data.plans);
+          if (data.logs) setLogs(data.logs);
+          if (data.waConfig) setWaConfig(data.waConfig);
+          setCloudStatus('synced');
+        } else {
+          setCloudStatus('synced');
+        }
+      })
+      .catch(() => {
+        setCloudStatus('local');
+      });
   }, []);
 
-  const persistState = (nextShops, nextPlans, nextLogs) => {
+  const persistState = (nextShops, nextPlans, nextLogs, nextWaConfig = waConfig) => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ shops: nextShops, plans: nextPlans, logs: nextLogs }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        shops: nextShops,
+        plans: nextPlans,
+        logs: nextLogs,
+        waConfig: nextWaConfig
+      }));
     } catch {
       // ignore quota error
     }
+
+    setDoc(doc(db, 'saas_config', 'panel_state'), {
+      shops: nextShops,
+      plans: nextPlans,
+      logs: nextLogs.slice(0, 100),
+      waConfig: nextWaConfig,
+      updatedAt: new Date().toISOString()
+    }).then(() => setCloudStatus('synced')).catch(() => {});
+
+    setDoc(doc(db, 'saas_config', 'public'), {
+      salesWhatsapp: nextWaConfig.salesWhatsapp || '+923001234567',
+      monthlyPricePkr: nextPlans.MONTHLY_RENT?.pricePkr || 2500,
+      yearlyPricePkr: nextPlans.YEARLY?.pricePkr || 24000,
+      lifetimeWhatsappOnly: nextWaConfig.lifetimeWhatsappOnly !== false,
+      aiLandingEnabled: nextWaConfig.aiLandingEnabled !== false
+    }).catch(() => {});
   };
 
   const addAuditLog = (action, target, nextShops = shops, nextPlans = plans) => {
@@ -440,7 +482,10 @@ function SaasDashboard({ user, signOutUser }) {
               {MENU_ITEMS.find(m => m.id === activeTab)?.icon} {MENU_ITEMS.find(m => m.id === activeTab)?.label}
             </h1>
             <div style={{ fontSize: '0.85rem', color: '#64748b', marginTop: '2px' }}>
-              DukaanZaar Multi-Tenant SaaS · Firebase Live Hosting (`dukaanzaar.web.app`)
+              DukaanZaar Multi-Tenant SaaS · Firebase Live Hosting (`dukaanzaar.web.app`) ·{' '}
+              <span style={{ color: cloudStatus === 'synced' ? '#16a34a' : '#d97706', fontWeight: 700 }}>
+                {cloudStatus === 'synced' ? '● Firestore Cloud Synced' : '● Local Storage (Enable Firestore to sync across devices)'}
+              </span>
             </div>
           </div>
           <div style={{ display: 'flex', gap: '0.6rem' }}>
@@ -824,17 +869,30 @@ function SaasDashboard({ user, signOutUser }) {
                   <span><strong>Auto Monthly Rent Reminders</strong> (Skip Paid &amp; Opt-out)</span>
                 </label>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    const dueCount = dueOrGraceShops.length;
-                    addAuditLog('AUTO_RENT_BATCH_RUN', `Triggered reminders for ${dueCount} non-lifetime shops`);
-                    setBanner(`Rent reminder batch executed for ${dueCount} due/grace shops and logged to Audit Log.`);
-                  }}
-                  style={{ padding: '0.75rem 1.25rem', background: '#0f172a', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: 'pointer', marginTop: '0.5rem' }}
-                >
-                  ▶ Run Rent Reminder Batch Now ({dueOrGraceShops.length} Shops)
-                </button>
+                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      persistState(shops, plans, logs, waConfig);
+                      addAuditLog('WA_AI_SETTINGS_SAVED', `Sales WhatsApp: ${waConfig.salesWhatsapp}`);
+                      setBanner('AI Agent & Sales WhatsApp settings saved.');
+                    }}
+                    style={{ padding: '0.75rem 1.25rem', background: '#0644ce', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Save AI &amp; WhatsApp Settings
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const dueCount = dueOrGraceShops.length;
+                      addAuditLog('AUTO_RENT_BATCH_RUN', `Triggered reminders for ${dueCount} non-lifetime shops`);
+                      setBanner(`Rent reminder batch executed for ${dueCount} due/grace shops and logged to Audit Log.`);
+                    }}
+                    style={{ padding: '0.75rem 1.25rem', background: '#0f172a', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    ▶ Run Rent Reminder Batch Now ({dueOrGraceShops.length} Shops)
+                  </button>
+                </div>
               </div>
             </div>
           </div>

@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 
-const SALES_WHATSAPP = '923001234567';
+const DEFAULT_SALES_WHATSAPP = '923001234567';
 
 const INITIAL_MESSAGES = [
   {
@@ -48,6 +50,17 @@ export default function LandingAiChat() {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
   const [input, setInput] = useState('');
+  const [salesWhatsapp, setSalesWhatsapp] = useState(DEFAULT_SALES_WHATSAPP);
+
+  useEffect(() => {
+    getDoc(doc(db, 'saas_config', 'public'))
+      .then((snap) => {
+        if (snap.exists() && snap.data().salesWhatsapp) {
+          setSalesWhatsapp(String(snap.data().salesWhatsapp).replace(/[^0-9]/g, '') || DEFAULT_SALES_WHATSAPP);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const sendMessage = (textToSend) => {
     const trimmed = (textToSend || input).trim();
@@ -89,7 +102,7 @@ export default function LandingAiChat() {
                 </div>
                 {m.showWhatsapp && (
                   <a
-                    href={`https://wa.me/${SALES_WHATSAPP}?text=${encodeURIComponent(m.waText || 'Assalam-o-Alaikum, DukaanZaar POS info chahiye.')}`}
+                    href={`https://wa.me/${salesWhatsapp}?text=${encodeURIComponent(m.waText || 'Assalam-o-Alaikum, DukaanZaar POS info chahiye.')}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{ display: 'inline-block', marginTop: '5px', padding: '5px 10px', background: '#16a34a', color: '#fff', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700, textDecoration: 'none' }}

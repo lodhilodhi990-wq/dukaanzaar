@@ -1,0 +1,186 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: saas_config
+// Document IDs: 'public' (unauthenticated read for landing page), or private config doc IDs
+// Fields (optional/validated when present):
+//   - salesWhatsapp / whatsapp: string (5..30 chars) - active Sales WhatsApp number
+//   - plans: map (max 20 keys) - public plan pricing configuration
+//   - updatedBy: string (max 120 chars) - superadmin email
+//   - updatedAt: timestamp
+//
+// Collection: saas_shops
+// Document ID: {shopId} (e.g., SHOP-101)
+// Fields (optional/validated when present):
+//   - name: string (1..150 chars)
+//   - city: string (max 100 chars)
+//   - ownerName: string (max 120 chars)
+//   - ownerEmail: string (max 150 chars)
+//   - whatsapp: string (max 30 chars)
+//   - mode: string (max 100 chars)
+//   - planType: string (max 50 chars)
+//   - pricePkr: number (0..100000000)
+//   - status: string (max 40 chars)
+//   - dueDate: string (max 60 chars)
+//   - maxBranches: int (1..10000)
+//   - maxDevices: int (1..100000)
+//
+// Collection: saas_plans
+// Document ID: {planId} (e.g., MONTHLY_RENT, YEARLY, LIFETIME)
+// Fields (optional/validated when present):
+//   - label: string (1..100 chars)
+//   - pricePkr: number (0..100000000)
+//   - maxBranches: int (1..10000)
+//   - maxDevices: int (1..100000)
+//   - features: list (max 50 items)
+//
+// Collection: saas_logs
+// Document ID: {logId}
+// Fields (optional/validated when present):
+//   - action: string (1..100 chars)
+//   - target: string (max 500 chars)
+//   - time: string (max 60 chars)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user is a verified Super Admin
+    function isSuperAdmin() {
+      return isAuthenticated() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email in [
+          'umarhayatlodhi25@gmail.com',
+          'superadmin@dukaanzaar.pk'
+        ];
+    }
+
+    // Validate an optional string field within [minLen, maxLen]
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+         data[field].size() >= minLen &&
+         data[field].size() <= maxLen);
+    }
+
+    // Validate an optional non-negative number within [minVal, maxVal]
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        (data[field] is number &&
+         data[field] >= minVal &&
+         data[field] <= maxVal);
+    }
+
+    // Validate an optional integer within [minVal, maxVal]
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        (data[field] is int &&
+         data[field] >= minVal &&
+         data[field] <= maxVal);
+    }
+
+    // ===============================================================
+    // Domain Validators (Applied on both create and update)
+    // ===============================================================
+
+    function isValidSaasConfigDoc(data) {
+      return data is map &&
+        data.keys().size() <= 30 &&
+        isValidOptionalString(data, 'salesWhatsapp', 5, 30) &&
+        isValidOptionalString(data, 'whatsapp', 5, 30) &&
+        (!('plans' in data) || (data.plans is map && data.plans.keys().size() <= 20)) &&
+        isValidOptionalString(data, 'updatedBy', 0, 120);
+    }
+
+    function isValidSaasShop(data) {
+      return data is map &&
+        data.keys().size() <= 40 &&
+        isValidOptionalString(data, 'id', 1, 64) &&
+        isValidOptionalString(data, 'name', 1, 150) &&
+        isValidOptionalString(data, 'city', 0, 100) &&
+        isValidOptionalString(data, 'ownerName', 0, 120) &&
+        isValidOptionalString(data, 'ownerEmail', 0, 150) &&
+        isValidOptionalString(data, 'whatsapp', 0, 30) &&
+        isValidOptionalString(data, 'mode', 0, 100) &&
+        isValidOptionalString(data, 'planType', 0, 50) &&
+        isValidOptionalNumber(data, 'pricePkr', 0, 100000000) &&
+        isValidOptionalString(data, 'status', 0, 40) &&
+        isValidOptionalString(data, 'dueDate', 0, 60) &&
+        isValidOptionalInt(data, 'maxBranches', 1, 10000) &&
+        isValidOptionalInt(data, 'maxDevices', 1, 100000);
+    }
+
+    function isValidSaasPlan(data) {
+      return data is map &&
+        data.keys().size() <= 30 &&
+        isValidOptionalString(data, 'label', 1, 100) &&
+        isValidOptionalNumber(data, 'pricePkr', 0, 100000000) &&
+        isValidOptionalInt(data, 'maxBranches', 1, 10000) &&
+        isValidOptionalInt(data, 'maxDevices', 1, 100000) &&
+        (!('features' in data) || (data.features is list && data.features.size() <= 50));
+    }
+
+    function isValidSaasLog(data) {
+      return data is map &&
+        data.keys().size() <= 25 &&
+        isValidOptionalString(data, 'id', 1, 64) &&
+        isValidOptionalString(data, 'action', 1, 100) &&
+        isValidOptionalString(data, 'target', 0, 500) &&
+        isValidOptionalString(data, 'time', 0, 60);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // SaaS Config:
+    // - 'public' document is publicly readable by the Vercel Landing Page
+    //   (active Sales WhatsApp number and public plan pricing).
+    // - All other documents in saas_config are readable only by Super Admin.
+    // - All writes require verified Super Admin.
+    match /saas_config/{docId} {
+      allow read: if docId == 'public' || isSuperAdmin();
+      allow create, update: if isSuperAdmin() && isValidSaasConfigDoc(request.resource.data);
+      allow delete: if isSuperAdmin();
+    }
+
+    // SaaS Shops: Super Admin only
+    match /saas_shops/{shopId} {
+      allow read: if isSuperAdmin();
+      allow create, update: if isSuperAdmin() && isValidSaasShop(request.resource.data);
+      allow delete: if isSuperAdmin();
+    }
+
+    // SaaS Plans: Super Admin only
+    match /saas_plans/{planId} {
+      allow read: if isSuperAdmin();
+      allow create, update: if isSuperAdmin() && isValidSaasPlan(request.resource.data);
+      allow delete: if isSuperAdmin();
+    }
+
+    // SaaS Audit Logs: Super Admin only
+    match /saas_logs/{logId} {
+      allow read: if isSuperAdmin();
+      allow create, update: if isSuperAdmin() && isValidSaasLog(request.resource.data);
+      allow delete: if isSuperAdmin();
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,7 +1,27 @@
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
 import LandingLayout from '../components/LandingLayout';
 
 export default function PricingPage() {
+  const [salesWhatsapp, setSalesWhatsapp] = useState('923001234567');
+  const [monthlyPrice, setMonthlyPrice] = useState(2500);
+  const [yearlyPrice, setYearlyPrice] = useState(24000);
+
+  useEffect(() => {
+    getDoc(doc(db, 'saas_config', 'public'))
+      .then((snap) => {
+        if (snap.exists()) {
+          const d = snap.data();
+          if (d.salesWhatsapp) setSalesWhatsapp(String(d.salesWhatsapp).replace(/[^0-9]/g, '') || '923001234567');
+          if (d.monthlyPricePkr) setMonthlyPrice(Number(d.monthlyPricePkr));
+          if (d.yearlyPricePkr) setYearlyPrice(Number(d.yearlyPricePkr));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <LandingLayout>
       <div style={{ padding: '3rem 1.5rem', maxWidth: '1080px', margin: '0 auto' }}>
@@ -16,7 +36,7 @@ export default function PricingPage() {
           <div style={{ padding: '2rem', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px' }}>
             <h2 style={{ marginTop: 0, color: '#0f172a' }}>Monthly Rent</h2>
             <p style={{ fontSize: '2.1rem', fontWeight: 800, color: '#0644ce', margin: '0.5rem 0' }}>
-              Rs. 2,500 <span style={{ fontSize: '0.95rem', color: '#64748b', fontWeight: 500 }}>/ month</span>
+              Rs. {monthlyPrice.toLocaleString()} <span style={{ fontSize: '0.95rem', color: '#64748b', fontWeight: 500 }}>/ month</span>
             </p>
             <ul style={{ paddingLeft: '1.2rem', color: '#475569', lineHeight: '1.85', fontSize: '0.95rem' }}>
               <li>Offline Android POS &amp; Billing</li>
@@ -33,7 +53,7 @@ export default function PricingPage() {
             <span style={{ position: 'absolute', top: '-12px', right: '20px', background: '#0644ce', color: '#fff', padding: '3px 12px', borderRadius: '12px', fontSize: '0.78rem', fontWeight: 800 }}>MOST POPULAR</span>
             <h2 style={{ marginTop: 0, color: '#0644ce' }}>Yearly Plan</h2>
             <p style={{ fontSize: '2.1rem', fontWeight: 800, color: '#0644ce', margin: '0.5rem 0' }}>
-              Rs. 24,000 <span style={{ fontSize: '0.95rem', color: '#64748b', fontWeight: 500 }}>/ year</span>
+              Rs. {yearlyPrice.toLocaleString()} <span style={{ fontSize: '0.95rem', color: '#64748b', fontWeight: 500 }}>/ year</span>
             </p>
             <ul style={{ paddingLeft: '1.2rem', color: '#475569', lineHeight: '1.85', fontSize: '0.95rem' }}>
               <li>All Monthly Features + 2 Months Free</li>
@@ -61,7 +81,7 @@ export default function PricingPage() {
               <li>Priority Onboarding &amp; Setup Support</li>
             </ul>
             <a
-              href="https://wa.me/923001234567?text=Assalam-o-Alaikum%2C%20mujhe%20DukaanZaar%20POS%20ka%20Lifetime%20License%20chahiye."
+              href={`https://wa.me/${salesWhatsapp}?text=${encodeURIComponent('Assalam-o-Alaikum, mujhe DukaanZaar POS ka Lifetime License chahiye.')}`}
               target="_blank"
               rel="noopener noreferrer"
               style={{ display: 'block', textAlign: 'center', marginTop: '1.5rem', padding: '0.8rem', background: '#16a34a', color: '#fff', borderRadius: '8px', textDecoration: 'none', fontWeight: 700 }}
