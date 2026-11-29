@@ -106,6 +106,7 @@ const MENU_ITEMS = [
   { id: 'create', label: 'Create Shop Profile', icon: '➕' },
   { id: 'rent', label: 'Rent & Due Manager', icon: '💳' },
   { id: 'pricing', label: 'Plan Prices & Features', icon: '🏷️' },
+  { id: 'ai_agent', label: 'WhatsApp QR & AI Agent', icon: '🤖' },
   { id: 'whatsapp', label: 'WhatsApp Rent Alerts', icon: '💬' },
   { id: 'modes', label: 'Business Modes (7)', icon: '🧩' },
   { id: 'logs', label: 'Platform Audit Logs', icon: '📜' }
@@ -148,6 +149,18 @@ function SaasDashboard({ user, signOutUser }) {
   const [selectedShopId, setSelectedShopId] = useState('SHOP-101');
   const [msgLang, setMsgLang] = useState('roman_urdu');
   const [customMessage, setCustomMessage] = useState('');
+
+  // WhatsApp QR & AI Agent state
+  const [waConfig, setWaConfig] = useState({
+    status: 'DISCONNECTED',
+    gatewayUrl: '',
+    salesWhatsapp: '+923001234567',
+    aiLandingEnabled: true,
+    aiAutoReply: true,
+    autoRentReminders: true,
+    lifetimeWhatsappOnly: true,
+    qrToken: 'DZ-WA-PAIR-9841'
+  });
 
   useEffect(() => {
     try {
@@ -685,7 +698,9 @@ function SaasDashboard({ user, signOutUser }) {
               {Object.entries(plans).map(([key, plan]) => (
                 <div key={key} style={{ border: '1.5px solid #cbd5e1', borderRadius: '12px', padding: '1.25rem', background: '#f8fafc' }}>
                   <h3 style={{ marginTop: 0, color: '#0644ce' }}>{plan.label}</h3>
-                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '4px' }}>Price (PKR)</label>
+                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '4px' }}>
+                    Price (PKR) {key === 'LIFETIME' && Number(plan.pricePkr) === 0 ? '— Contact on WhatsApp' : ''}
+                  </label>
                   <input type="number" value={plan.pricePkr} onChange={e => handlePlanFieldChange(key, 'pricePkr', e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: '0.55rem', border: '1px solid #cbd5e1', borderRadius: '6px', marginBottom: '0.75rem', fontWeight: 700 }} />
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '1rem' }}>
                     <div>
@@ -712,7 +727,120 @@ function SaasDashboard({ user, signOutUser }) {
           </div>
         )}
 
-        {/* TAB 6: WHATSAPP RENT ALERTS */}
+        {/* TAB 6: WHATSAPP QR & AI AGENT */}
+        {activeTab === 'ai_agent' && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.5rem' }}>
+            {/* QR Pairing Card */}
+            <div style={{ background: '#fff', padding: '1.5rem', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                <h2 style={{ margin: 0, fontSize: '1.2rem' }}>WhatsApp QR Connection</h2>
+                <span style={{
+                  padding: '4px 10px', borderRadius: '12px', fontSize: '0.75rem', fontWeight: 800,
+                  background: waConfig.status === 'CONNECTED' ? '#dcfce7' : waConfig.status === 'SCANNING' ? '#fef3c7' : '#fee2e2',
+                  color: waConfig.status === 'CONNECTED' ? '#166534' : waConfig.status === 'SCANNING' ? '#92400e' : '#991b1b'
+                }}>
+                  {waConfig.status}
+                </span>
+              </div>
+              <p style={{ fontSize: '0.85rem', color: '#475569', marginTop: 0 }}>
+                Connect your WhatsApp Gateway (Baileys / Meta Cloud) to send automated rent reminders and answer Landing Page inquiries.
+              </p>
+
+              <div style={{ background: '#f8fafc', border: '1.5px dashed #94a3b8', borderRadius: '12px', padding: '1.5rem', textAlign: 'center', margin: '1rem 0' }}>
+                <div style={{ display: 'inline-grid', gridTemplateColumns: 'repeat(5, 16px)', gap: '4px', padding: '12px', background: '#fff', border: '2px solid #0f172a', borderRadius: '8px', marginBottom: '0.75rem' }}>
+                  {Array.from({ length: 25 }).map((_, i) => (
+                    <div key={i} style={{ width: '16px', height: '16px', background: (i + waConfig.qrToken.length) % 2 === 0 ? '#0f172a' : '#e2e8f0', borderRadius: '2px' }} />
+                  ))}
+                </div>
+                <div style={{ fontFamily: 'monospace', fontSize: '0.8rem', color: '#334155', fontWeight: 700 }}>
+                  Pairing Session: {waConfig.qrToken}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', marginTop: '0.85rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextToken = `DZ-WA-${Math.floor(1000 + Math.random() * 9000)}`;
+                      setWaConfig({ ...waConfig, status: 'SCANNING', qrToken: nextToken });
+                      addAuditLog('WA_QR_GENERATED', nextToken);
+                      setBanner('New WhatsApp pairing QR generated. Scan or link your Gateway URL.');
+                    }}
+                    style={{ padding: '0.5rem 0.9rem', background: '#0644ce', color: '#fff', border: 'none', borderRadius: '6px', fontWeight: 700, cursor: 'pointer', fontSize: '0.82rem' }}
+                  >
+                    Generate Pairing QR
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWaConfig({ ...waConfig, status: 'CONNECTED' });
+                      addAuditLog('WA_GATEWAY_CONNECTED', waConfig.salesWhatsapp);
+                      setBanner(`WhatsApp AI Agent connected to ${waConfig.salesWhatsapp}.`);
+                    }}
+                    style={{ padding: '0.5rem 0.9rem', background: '#16a34a', color: '#fff', border: 'none', borderRadius: '6px', fontWeight: 700, cursor: 'pointer', fontSize: '0.82rem' }}
+                  >
+                    Mark Connected
+                  </button>
+                </div>
+              </div>
+
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, marginBottom: '4px' }}>WhatsApp Worker / Gateway URL (Optional)</label>
+              <input
+                placeholder="https://wa-gateway.yourdomain.com"
+                value={waConfig.gatewayUrl}
+                onChange={e => setWaConfig({ ...waConfig, gatewayUrl: e.target.value })}
+                style={{ width: '100%', boxSizing: 'border-box', padding: '0.55rem', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '0.85rem' }}
+              />
+            </div>
+
+            {/* AI Agent & Automation Settings */}
+            <div style={{ background: '#fff', padding: '1.5rem', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+              <h2 style={{ marginTop: 0, fontSize: '1.2rem' }}>AI Agent &amp; Lifetime Handoff</h2>
+              <div style={{ display: 'grid', gap: '0.9rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '4px' }}>Owner Sales WhatsApp (For Lifetime Plan &amp; Landing AI)</label>
+                  <input
+                    value={waConfig.salesWhatsapp}
+                    onChange={e => setWaConfig({ ...waConfig, salesWhatsapp: e.target.value })}
+                    style={{ width: '100%', boxSizing: 'border-box', padding: '0.6rem', border: '1px solid #cbd5e1', borderRadius: '6px' }}
+                  />
+                </div>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={waConfig.lifetimeWhatsappOnly} onChange={e => setWaConfig({ ...waConfig, lifetimeWhatsappOnly: e.target.checked })} />
+                  <span><strong>Lifetime License = Contact Owner on WhatsApp</strong></span>
+                </label>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={waConfig.aiLandingEnabled} onChange={e => setWaConfig({ ...waConfig, aiLandingEnabled: e.target.checked })} />
+                  <span><strong>Landing Page AI Sales Assistant</strong> (Roman Urdu &amp; English)</span>
+                </label>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={waConfig.aiAutoReply} onChange={e => setWaConfig({ ...waConfig, aiAutoReply: e.target.checked })} />
+                  <span><strong>Auto-Reply Shop Inquiries</strong> (Plans, Offline POS, APK Link)</span>
+                </label>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={waConfig.autoRentReminders} onChange={e => setWaConfig({ ...waConfig, autoRentReminders: e.target.checked })} />
+                  <span><strong>Auto Monthly Rent Reminders</strong> (Skip Paid &amp; Opt-out)</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const dueCount = dueOrGraceShops.length;
+                    addAuditLog('AUTO_RENT_BATCH_RUN', `Triggered reminders for ${dueCount} non-lifetime shops`);
+                    setBanner(`Rent reminder batch executed for ${dueCount} due/grace shops and logged to Audit Log.`);
+                  }}
+                  style={{ padding: '0.75rem 1.25rem', background: '#0f172a', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: 'pointer', marginTop: '0.5rem' }}
+                >
+                  ▶ Run Rent Reminder Batch Now ({dueOrGraceShops.length} Shops)
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 7: WHATSAPP RENT ALERTS */}
         {activeTab === 'whatsapp' && selectedShop && (
           <div style={{ background: '#fff', padding: '1.5rem', borderRadius: '12px', border: '1px solid #e2e8f0', maxWidth: '760px' }}>
             <h2 style={{ marginTop: 0 }}>WhatsApp Rent &amp; Renewal Messaging</h2>

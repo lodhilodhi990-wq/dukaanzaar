@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import LandingAiChat from './LandingAiChat';
 
 export default function LandingLayout({ children }) {
   return (
@@ -69,6 +70,7 @@ export default function LandingLayout({ children }) {
           © 2026 DukaanZaar POS · Karachi, Pakistan · All rights reserved.
         </div>
       </footer>
+      <LandingAiChat />
     </div>
   );
 }

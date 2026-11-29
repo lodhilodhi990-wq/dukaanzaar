@@ -48,8 +48,11 @@ export default function PricingPage() {
 
           <div style={{ padding: '2rem', background: '#fff', border: '1.5px solid #16a34a', borderRadius: '14px' }}>
             <h2 style={{ marginTop: 0, color: '#166534' }}>Lifetime License</h2>
-            <p style={{ fontSize: '2.1rem', fontWeight: 800, color: '#16a34a', margin: '0.5rem 0' }}>
-              Rs. 65,000 <span style={{ fontSize: '0.95rem', color: '#64748b', fontWeight: 500 }}>/ one-time</span>
+            <p style={{ fontSize: '1.65rem', fontWeight: 800, color: '#16a34a', margin: '0.5rem 0' }}>
+              Contact on WhatsApp
+            </p>
+            <p style={{ fontSize: '0.85rem', color: '#64748b', marginTop: 0 }}>
+              Shop owner talks directly with our team on WhatsApp for custom branch setup &amp; lifetime activation.
             </p>
             <ul style={{ paddingLeft: '1.2rem', color: '#475569', lineHeight: '1.85', fontSize: '0.95rem' }}>
               <li>Zero Monthly Renewal Fees Forever</li>
@@ -57,9 +60,14 @@ export default function PricingPage() {
               <li>Custom Shop Logo &amp; Branded Receipts</li>
               <li>Priority Onboarding &amp; Setup Support</li>
             </ul>
-            <Link href="/download" style={{ display: 'block', textAlign: 'center', marginTop: '1.5rem', padding: '0.8rem', background: '#16a34a', color: '#fff', borderRadius: '8px', textDecoration: 'none', fontWeight: 700 }}>
-              Install Android App
-            </Link>
+            <a
+              href="https://wa.me/923001234567?text=Assalam-o-Alaikum%2C%20mujhe%20DukaanZaar%20POS%20ka%20Lifetime%20License%20chahiye."
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ display: 'block', textAlign: 'center', marginTop: '1.5rem', padding: '0.8rem', background: '#16a34a', color: '#fff', borderRadius: '8px', textDecoration: 'none', fontWeight: 700 }}
+            >
+              💬 Contact Owner on WhatsApp
+            </a>
           </div>
         </div>
       </div>
