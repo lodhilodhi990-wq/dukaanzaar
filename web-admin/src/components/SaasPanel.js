@@ -156,7 +156,7 @@ function SaasDashboard({ user, signOutUser }) {
   // WhatsApp QR & AI Agent state
   const [waConfig, setWaConfig] = useState({
     status: 'DISCONNECTED',
-    gatewayUrl: '',
+    gatewayUrl: 'http://localhost:3005',
     salesWhatsapp: '+923001234567',
     aiLandingEnabled: true,
     aiAutoReply: true,
@@ -164,6 +164,29 @@ function SaasDashboard({ user, signOutUser }) {
     lifetimeWhatsappOnly: true,
     qrToken: 'DZ-WA-PAIR-9841'
   });
+  const [selectedWaSession, setSelectedWaSession] = useState('saas_master');
+  const [realQrDataUrl, setRealQrDataUrl] = useState(null);
+  const [connectedWaPhone, setConnectedWaPhone] = useState(null);
+  const [gatewayError, setGatewayError] = useState('');
+
+  const fetchGatewayStatus = async (sessionOverride) => {
+    const targetSession = sessionOverride || selectedWaSession || 'saas_master';
+    const base = (waConfig.gatewayUrl || '').trim().replace(/\/$/, '');
+    if (!base) {
+      setGatewayError('Enter your WhatsApp Worker URL (e.g. http://localhost:3005) and start whatsapp-worker.');
+      return;
+    }
+    setGatewayError('');
+    try {
+      const res = await fetch(`${base}/sessions/${encodeURIComponent(targetSession)}/status`);
+      const data = await res.json();
+      setRealQrDataUrl(data.qrDataUrl || null);
+      setConnectedWaPhone(data.connectedPhone || null);
+      setWaConfig(prev => ({ ...prev, status: data.status || 'DISCONNECTED' }));
+    } catch {
+      setGatewayError(`Cannot reach ${base}. Start whatsapp-worker (cd whatsapp-worker && npm start) to generate a real scannable QR for ${targetSession}.`);
+    }
+  };
 
   useEffect(() => {
     try {
@@ -788,41 +811,57 @@ function SaasDashboard({ user, signOutUser }) {
                 </span>
               </div>
               <p style={{ fontSize: '0.85rem', color: '#475569', marginTop: 0 }}>
-                Connect your WhatsApp Gateway (Baileys / Meta Cloud) to send automated rent reminders and answer Landing Page inquiries.
+                Connect separate WhatsApp accounts: <strong>SaaS Master</strong> (for Rent &amp; Lifetime inquiries) or <strong>Per-Shop WhatsApp</strong> (for each shop&apos;s Customer Udhaar &amp; Supplier orders).
               </p>
 
+              <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>Select WhatsApp Session to Link</label>
+              <select
+                value={selectedWaSession}
+                onChange={e => {
+                  const val = e.target.value;
+                  setSelectedWaSession(val);
+                  setRealQrDataUrl(null);
+                  setConnectedWaPhone(null);
+                  fetchGatewayStatus(val);
+                }}
+                style={{ width: '100%', padding: '0.55rem', border: '1px solid #cbd5e1', borderRadius: '6px', fontWeight: 600, marginBottom: '0.75rem' }}
+              >
+                <option value="saas_master">SaaS Admin Master WhatsApp (Rent &amp; Lifetime Sales)</option>
+                {shops.map(s => (
+                  <option key={s.id} value={s.id}>{s.name} ({s.id}) — Shop &amp; Supplier WhatsApp</option>
+                ))}
+              </select>
+
               <div style={{ background: '#f8fafc', border: '1.5px dashed #94a3b8', borderRadius: '12px', padding: '1.5rem', textAlign: 'center', margin: '1rem 0' }}>
-                <div style={{ display: 'inline-grid', gridTemplateColumns: 'repeat(5, 16px)', gap: '4px', padding: '12px', background: '#fff', border: '2px solid #0f172a', borderRadius: '8px', marginBottom: '0.75rem' }}>
-                  {Array.from({ length: 25 }).map((_, i) => (
-                    <div key={i} style={{ width: '16px', height: '16px', background: (i + waConfig.qrToken.length) % 2 === 0 ? '#0f172a' : '#e2e8f0', borderRadius: '2px' }} />
-                  ))}
-                </div>
-                <div style={{ fontFamily: 'monospace', fontSize: '0.8rem', color: '#334155', fontWeight: 700 }}>
-                  Pairing Session: {waConfig.qrToken}
-                </div>
+                {realQrDataUrl ? (
+                  <div>
+                    <img src={realQrDataUrl} alt="Scan WhatsApp QR" style={{ width: '210px', height: '210px', borderRadius: '8px', border: '2px solid #0f172a', background: '#fff', padding: '6px' }} />
+                    <div style={{ fontSize: '0.82rem', color: '#0644ce', fontWeight: 700, marginTop: '0.5rem' }}>
+                      Open WhatsApp on Phone → Linked Devices → Link a Device &amp; Scan
+                    </div>
+                  </div>
+                ) : waConfig.status === 'CONNECTED' && connectedWaPhone ? (
+                  <div style={{ padding: '1.25rem', color: '#166534', fontWeight: 700 }}>
+                    ✅ Connected to WhatsApp: +{connectedWaPhone}
+                  </div>
+                ) : (
+                  <div style={{ padding: '0.75rem', color: '#475569', fontSize: '0.85rem', lineHeight: 1.5 }}>
+                    <strong>Real WhatsApp QR requires the WhatsApp Worker running.</strong><br />
+                    Run <code>whatsapp-worker</code> on your PC or VPS, then click <strong>Fetch Real WhatsApp QR</strong> below.
+                  </div>
+                )}
+                {gatewayError && (
+                  <div style={{ marginTop: '0.75rem', padding: '0.6rem', background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', borderRadius: '6px', fontSize: '0.8rem' }}>
+                    {gatewayError}
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', marginTop: '0.85rem', flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    onClick={() => {
-                      const nextToken = `DZ-WA-${Math.floor(1000 + Math.random() * 9000)}`;
-                      setWaConfig({ ...waConfig, status: 'SCANNING', qrToken: nextToken });
-                      addAuditLog('WA_QR_GENERATED', nextToken);
-                      setBanner('New WhatsApp pairing QR generated. Scan or link your Gateway URL.');
-                    }}
-                    style={{ padding: '0.5rem 0.9rem', background: '#0644ce', color: '#fff', border: 'none', borderRadius: '6px', fontWeight: 700, cursor: 'pointer', fontSize: '0.82rem' }}
+                    onClick={() => fetchGatewayStatus()}
+                    style={{ padding: '0.55rem 1rem', background: '#0644ce', color: '#fff', border: 'none', borderRadius: '6px', fontWeight: 700, cursor: 'pointer', fontSize: '0.82rem' }}
                   >
-                    Generate Pairing QR
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setWaConfig({ ...waConfig, status: 'CONNECTED' });
-                      addAuditLog('WA_GATEWAY_CONNECTED', waConfig.salesWhatsapp);
-                      setBanner(`WhatsApp AI Agent connected to ${waConfig.salesWhatsapp}.`);
-                    }}
-                    style={{ padding: '0.5rem 0.9rem', background: '#16a34a', color: '#fff', border: 'none', borderRadius: '6px', fontWeight: 700, cursor: 'pointer', fontSize: '0.82rem' }}
-                  >
-                    Mark Connected
+                    Fetch Real WhatsApp QR / Status
                   </button>
                 </div>
               </div>
