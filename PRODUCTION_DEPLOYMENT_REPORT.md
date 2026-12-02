@@ -2,11 +2,11 @@
 
 ## 1. Build Verification
 
-- **Next.js Production Build:** `next build` completed with exit code `0`, compiling all 27 routes:
+- **Next.js Production Build:** `next build` completed with exit code `0`, compiling all 28 routes:
   - Public Marketing & Download: `/`, `/features`, `/businesses`, `/pricing`, `/screenshots`, `/download`, `/help`, `/privacy`, `/terms`, `/404`
   - SSR Public Bill: `/bill/[id]`
   - Portals: `/merchant`, `/supplier`, `/admin`, `/saas`
-  - Dynamic API Routes: `/api/health`, `/api/tenant`, `/api/sync/push`, `/api/sync/pull`, `/api/media/upload`, `/api/media/download`, `/api/merchant/overview`, `/api/merchant/actions`, `/api/supplier/portal`, `/api/admin/saas`, `/api/whatsapp/scheduler`, `/api/whatsapp/webhook`
+  - Dynamic API Routes: `/api/health`, `/api/tenant`, `/api/sync/push`, `/api/sync/pull`, `/api/media/upload`, `/api/media/download`, `/api/merchant/overview`, `/api/merchant/actions`, `/api/supplier/portal`, `/api/admin/saas`, `/api/whatsapp/scheduler`, `/api/whatsapp/webhook`, `/api/ai/parse`
 - **Firebase Hosting Bundle:** `scripts/build-firebase.mjs` prepared `web-admin/firebase-public` (14 static HTML pages + `_next/static` + `public/downloads/`).
 - **Routing Fixes:** Updated [next.config.mjs](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/web-admin/next.config.mjs) so `/merchant`, `/supplier`, `/admin`, and `/saas` are accessible on Vercel/Node runtimes (only redirected if `DISABLE_PORTALS_ON_VERCEL=true`), and added HTTP security headers.
 

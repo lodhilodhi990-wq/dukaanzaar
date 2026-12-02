@@ -82,6 +82,20 @@ function SupplierPortalContent({ user, signOutUser }) {
   const filteredInvoices = (data?.invoices || []).filter((inv) => selectedShop === 'ALL' || inv.tenantId === selectedShop);
   const filteredPayments = (data?.payments || []).filter((p) => selectedShop === 'ALL' || p.tenantId === selectedShop);
 
+  const exportSupplierCsv = () => {
+    const rows = [
+      'PO Number,Shop,Total Cost (PKR),Status,Created',
+      ...filteredPOs.map((po) => [po.poNumber, po.tenant?.name || po.tenantId, (po.totalCost / 100).toFixed(2), po.status, po.createdAt].join(','))
+    ].join('\n');
+    const blob = new Blob([rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `DukaanZaar_Supplier_Report_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div style={{ fontFamily: 'system-ui, -apple-system, sans-serif', backgroundColor: '#f8fafc', minHeight: '100vh', color: '#0f172a' }}>
       {/* Top Bar */}
@@ -96,6 +110,8 @@ function SupplierPortalContent({ user, signOutUser }) {
         </div>
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
           <Link href="/merchant" style={{ color: '#93c5fd', textDecoration: 'none', fontSize: '13px', fontWeight: 600 }}>🏪 Merchant Panel</Link>
+          <button onClick={exportSupplierCsv} style={{ ...btnStyle, backgroundColor: '#10b981' }}>⬇ Export CSV</button>
+          <button onClick={() => window.print()} style={{ ...btnStyle, backgroundColor: '#475569' }}>🖨 Export PDF</button>
           <button onClick={loadPortal} style={btnStyle}>Refresh</button>
           <button onClick={signOutUser} style={{ ...btnStyle, backgroundColor: '#ef4444' }}>Sign Out</button>
         </div>
@@ -179,13 +195,13 @@ function SupplierPortalContent({ user, signOutUser }) {
                       </td>
                       <td style={{ padding: '8px 0' }}>
                         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                          {po.status === 'PENDING' && (
+                          {(po.status === 'PENDING' || po.status === 'SUBMITTED') && (
                             <>
                               <button onClick={() => runSupplierAction('UPDATE_PO_STATUS', { purchaseOrderId: po.id, status: 'ACCEPTED' }, `Accepted ${po.poNumber}`)} style={{ ...btnStyle, backgroundColor: '#10b981' }}>Accept</button>
                               <button onClick={() => runSupplierAction('UPDATE_PO_STATUS', { purchaseOrderId: po.id, status: 'REJECTED' }, `Rejected ${po.poNumber}`)} style={{ ...btnStyle, backgroundColor: '#ef4444' }}>Reject</button>
                             </>
                           )}
-                          {(po.status === 'ACCEPTED' || po.status === 'PENDING') && (
+                          {['ACCEPTED', 'PROCESSING', 'DISPATCHED', 'IN_TRANSIT'].includes(po.status) && (
                             <input
                               placeholder="Courier / Vehicle note"
                               value={trackingNotes[po.id] || ''}
@@ -194,10 +210,16 @@ function SupplierPortalContent({ user, signOutUser }) {
                             />
                           )}
                           {po.status === 'ACCEPTED' && (
-                            <button onClick={() => runSupplierAction('UPDATE_PO_STATUS', { purchaseOrderId: po.id, status: 'IN_TRANSIT', trackingNote: trackingNotes[po.id] || 'Dispatched' }, `Dispatched ${po.poNumber}`)} style={{ ...btnStyle, backgroundColor: '#0284c7' }}>Dispatch</button>
+                            <button onClick={() => runSupplierAction('UPDATE_PO_STATUS', { purchaseOrderId: po.id, status: 'PROCESSING', trackingNote: trackingNotes[po.id] || 'Preparing order' }, `Preparing ${po.poNumber}`)} style={{ ...btnStyle, backgroundColor: '#f59e0b' }}>Prepare</button>
                           )}
-                          {po.status === 'IN_TRANSIT' && (
+                          {(po.status === 'ACCEPTED' || po.status === 'PROCESSING') && (
+                            <button onClick={() => runSupplierAction('UPDATE_PO_STATUS', { purchaseOrderId: po.id, status: 'DISPATCHED', trackingNote: trackingNotes[po.id] || 'Dispatched' }, `Dispatched ${po.poNumber}`)} style={{ ...btnStyle, backgroundColor: '#0284c7' }}>Dispatch</button>
+                          )}
+                          {(po.status === 'DISPATCHED' || po.status === 'IN_TRANSIT' || po.status === 'PARTIALLY_DELIVERED') && (
                             <button onClick={() => runSupplierAction('UPDATE_PO_STATUS', { purchaseOrderId: po.id, status: 'DELIVERED', trackingNote: trackingNotes[po.id] || 'Delivered to shop' }, `Marked ${po.poNumber} delivered & invoiced`)} style={{ ...btnStyle, backgroundColor: '#059669' }}>Mark Delivered</button>
+                          )}
+                          {po.status === 'DELIVERED' && (
+                            <button onClick={() => runSupplierAction('UPDATE_PO_STATUS', { purchaseOrderId: po.id, status: 'COMPLETED' }, `Completed ${po.poNumber}`)} style={{ ...btnStyle, backgroundColor: '#334155' }}>Complete</button>
                           )}
                         </div>
                       </td>

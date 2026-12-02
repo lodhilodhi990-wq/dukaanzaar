@@ -14,14 +14,14 @@ export default function DownloadPage() {
           <div style={{ display: 'inline-block', backgroundColor: '#e0edff', color: '#0644ce', fontWeight: 'bold', padding: '4px 12px', borderRadius: '20px', fontSize: '0.8rem', marginBottom: '0.75rem' }}>
             OFFICIAL SIGNED RELEASE
           </div>
-          <h2 style={{ marginTop: 0, color: '#0644ce' }}>DukaanZaar POS v0.2 — Signed Android APK</h2>
+          <h2 style={{ marginTop: 0, color: '#0644ce' }}>DukaanZaar POS v2.7.0 — Signed Android APK</h2>
           <table style={{ width: '100%', borderCollapse: 'collapse', margin: '1rem 0', fontSize: '0.95rem' }}>
             <tbody>
               <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>Application ID:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee' }}>pk.dukaanzaar.pos</td></tr>
-              <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>Version:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee' }}>0.2 (VersionCode 2)</td></tr>
+              <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>Version:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee' }}>2.7.0 (VersionCode 3)</td></tr>
               <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>Min Android:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee' }}>Android 7.0 (API 24+)</td></tr>
-              <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>Artifact Size:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee' }}>1.91 MB (1,907,962 bytes)</td></tr>
-              <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>SHA-256 Checksum:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontFamily: 'monospace', fontSize: '0.78rem', wordBreak: 'break-all' }}>5660D5CFC3354A8C0FA19FD6A9E08AA7D41EE08ED2569D63B5846D71A78AD267</td></tr>
+              <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>Artifact Size:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee' }}>1.91 MB (1,912,606 bytes)</td></tr>
+              <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>SHA-256 Checksum:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontFamily: 'monospace', fontSize: '0.78rem', wordBreak: 'break-all' }}>B414747592EDB99EC2303F0A3492742EA612E40B72CDB51995CA325CC3DBE001</td></tr>
             </tbody>
           </table>
 

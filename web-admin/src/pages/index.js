@@ -58,7 +58,7 @@ export default function LandingPage() {
             <div><div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0644ce' }}>100%</div><div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 600 }}>Offline Checkout</div></div>
             <div><div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0644ce' }}>7 Modes</div><div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 600 }}>Industry Templates</div></div>
             <div><div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0644ce' }}>58 / 80mm</div><div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 600 }}>Bluetooth Printers</div></div>
-            <div><div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0644ce' }}>1.90 MB</div><div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 600 }}>Lightweight Signed APK</div></div>
+            <div><div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0644ce' }}>1.91 MB</div><div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 600 }}>Lightweight Signed APK</div></div>
           </div>
         </div>
       </section>

@@ -199,4 +199,54 @@ public class SyncWorkerTest {
         }
         assertEquals("CUR-SAFE", store.getSetting("sync_cursor", ""));
     }
+
+    @Test
+    public void testHttpsEnforcementInProductionModeAndCustomerRemoteSync() {
+        assertTrue(SyncWorker.isTransportSecure("http://10.0.2.2:3000/api/sync", "DEV"));
+        assertFalse(SyncWorker.isTransportSecure("http://10.0.2.2:3000/api/sync", "PRODUCTION"));
+        assertFalse(SyncWorker.isTransportSecure("http://api.dukaanzaar.pk/api/sync", "DEV"));
+        assertTrue(SyncWorker.isTransportSecure("https://api.dukaanzaar.pk/api/sync", "PRODUCTION"));
+
+        store.setSetting("sync_env_mode", "PRODUCTION");
+        store.setSetting("backend_url", "http://insecure.example.com/api/sync");
+        boolean rejected = SyncWorker.runSync(store, (m, u, b, o, e, t, br, tok) -> {
+            fail("Insecure HTTP transport must not be called in PRODUCTION");
+            return null;
+        });
+        assertFalse(rejected);
+        assertTrue(store.getSetting("last_sync_error", "").contains("HTTPS"));
+
+        String customerJson = "{\"events\":[{\"operationId\":\"REM-CUST-1\",\"eventType\":\"CUSTOMER_UPSERT\",\"payload\":{\"name\":\"Bilal Traders\",\"phone\":\"03001112233\",\"credit_limit\":500000,\"balance\":120000}}],\"nextCursor\":\"CUR-CUST-1\"}";
+        store.applyRemoteSyncBatch(customerJson);
+        try (Cursor c = store.getReadableDatabase().rawQuery("SELECT phone, balance FROM customers WHERE name='Bilal Traders'", null)) {
+            assertTrue(c.moveToFirst());
+            assertEquals("03001112233", c.getString(0));
+            assertEquals(120000, c.getLong(1));
+        }
+    }
+
+    @Test
+    public void testRomanUrduCommandIntentParsing() {
+        RomanUrduParser.AssistantCommand c1 = RomanUrduParser.parseCommand("type c cable 2 sell 300");
+        assertEquals(RomanUrduParser.IntentType.SALE, c1.intent);
+        assertEquals(2, c1.quantity);
+        assertEquals(30000, c1.amountPaisa);
+        assertTrue(c1.requiresConfirmation);
+
+        RomanUrduParser.AssistantCommand c2 = RomanUrduParser.parseCommand("200 ka expense bijli");
+        assertEquals(RomanUrduParser.IntentType.EXPENSE, c2.intent);
+        assertEquals(20000, c2.amountPaisa);
+
+        RomanUrduParser.AssistantCommand c3 = RomanUrduParser.parseCommand("ali ko 500 udhaar");
+        assertEquals(RomanUrduParser.IntentType.UDHAAR, c3.intent);
+        assertEquals("ali", c3.partyName);
+        assertEquals(50000, c3.amountPaisa);
+
+        RomanUrduParser.AssistantCommand c4 = RomanUrduParser.parseCommand("stock kitna hai");
+        assertEquals(RomanUrduParser.IntentType.STOCK_QUERY, c4.intent);
+        assertFalse(c4.requiresConfirmation);
+
+        RomanUrduParser.AssistantCommand c5 = RomanUrduParser.parseCommand("aaj ka profit batao");
+        assertEquals(RomanUrduParser.IntentType.PROFIT_QUERY, c5.intent);
+    }
 }

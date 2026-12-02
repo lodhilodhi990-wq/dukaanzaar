@@ -1860,6 +1860,43 @@ final class Store extends SQLiteOpenHelper {
             attemptCv.put("status", "COMMITTED");
             attemptCv.put("created", now);
             db.insertWithOnConflict("checkout_attempts", null, attemptCv, SQLiteDatabase.CONFLICT_IGNORE);
+        } else if ("CUSTOMER_UPSERT".equalsIgnoreCase(eventType) || "UPSERT_CUSTOMER".equalsIgnoreCase(eventType)) {
+            String custName = payload.optString("name", "").trim();
+            if (custName.isEmpty()) return;
+            String phone = payload.optString("phone", "").trim();
+            long creditLimit = payload.optLong("credit_limit", payload.optLong("creditLimit", 0));
+            long balance = payload.optLong("balance", 0);
+
+            Long existingCustId = null;
+            try (Cursor c = db.rawQuery("SELECT id FROM customers WHERE name=?", new String[]{custName})) {
+                if (c.moveToFirst()) existingCustId = c.getLong(0);
+            }
+            ContentValues cv = new ContentValues();
+            cv.put("name", custName);
+            cv.put("phone", phone);
+            cv.put("credit_limit", creditLimit);
+            cv.put("balance", balance);
+            if (existingCustId != null) {
+                db.update("customers", cv, "id=?", new String[]{String.valueOf(existingCustId)});
+            } else {
+                cv.put("created", now);
+                db.insertOrThrow("customers", null, cv);
+            }
+        } else if ("RETURN".equalsIgnoreCase(eventType)) {
+            long totalRefund = payload.optLong("total_refund", 0);
+            String reason = payload.optString("reason", "Remote Return");
+            long remoteSaleId = payload.optLong("sale_id", 0);
+            if (totalRefund > 0 && remoteSaleId > 0) {
+                ContentValues rv = new ContentValues();
+                rv.put("return_attempt_id", opId);
+                rv.put("sale_id", remoteSaleId);
+                rv.put("reason", reason);
+                rv.put("owner_approved", 1);
+                rv.put("payload_hash", "REMOTE:" + opId);
+                rv.put("total_refund", totalRefund);
+                rv.put("created", payload.optLong("created", now));
+                db.insertWithOnConflict("returns", null, rv, SQLiteDatabase.CONFLICT_IGNORE);
+            }
         } else if ("SETTING_UPDATE".equalsIgnoreCase(eventType)) {
             String key = payload.optString("key", "").trim();
             String val = payload.optString("value", "");

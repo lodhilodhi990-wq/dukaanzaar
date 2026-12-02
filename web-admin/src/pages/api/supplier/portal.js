@@ -162,7 +162,18 @@ export default async function handler(req, res) {
         if (!po) {
           return res.status(404).json({ error: 'Purchase order not found or unauthorized for this supplier.' });
         }
-        const allowedStatuses = ['ACCEPTED', 'REJECTED', 'IN_TRANSIT', 'DELIVERED'];
+        const allowedStatuses = [
+          'SUBMITTED',
+          'ACCEPTED',
+          'PROCESSING',
+          'DISPATCHED',
+          'PARTIALLY_DELIVERED',
+          'DELIVERED',
+          'COMPLETED',
+          'REJECTED',
+          'CANCELLED',
+          'IN_TRANSIT'
+        ];
         if (!allowedStatuses.includes(data.status)) {
           return res.status(400).json({ error: 'Invalid status transition' });
         }

@@ -18,6 +18,9 @@ function MerchantDashboardContent({ user, signOutUser }) {
   const [branchId, setBranchId] = useState('ALL');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [pageNum, setPageNum] = useState(1);
+  const pageSize = 20;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -155,6 +158,13 @@ function MerchantDashboardContent({ user, signOutUser }) {
           <label style={{ fontSize: '13px', fontWeight: 700 }}>
             To: <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} style={inputStyle} />
           </label>
+          <input
+            type="text"
+            placeholder="Search sales / products / customers..."
+            value={searchTerm}
+            onChange={(e) => { setSearchTerm(e.target.value); setPageNum(1); }}
+            style={{ ...inputStyle, minWidth: '210px' }}
+          />
           <button onClick={loadOverview} style={btnPrimary}>Refresh Live Data</button>
         </div>
 
@@ -203,6 +213,7 @@ function MerchantDashboardContent({ user, signOutUser }) {
                   <div style={{ ...cardStyle, borderLeft: '4px solid #f59e0b' }}><div style={{ fontSize: '12px', color: '#64748b' }}>Total Expenses</div><div style={{ fontSize: '22px', fontWeight: 800, color: '#d97706' }}>{fmtRs(data.kpis.expensesTotal)}</div></div>
                   <div style={{ ...cardStyle, borderLeft: '4px solid #6366f1' }}><div style={{ fontSize: '12px', color: '#64748b' }}>Net Profit</div><div style={{ fontSize: '22px', fontWeight: 800, color: '#4f46e5' }}>{fmtRs(data.kpis.netProfit)}</div></div>
                   <div style={{ ...cardStyle, borderLeft: '4px solid #ef4444' }}><div style={{ fontSize: '12px', color: '#64748b' }}>Customer Udhaar Due</div><div style={{ fontSize: '22px', fontWeight: 800, color: '#dc2626' }}>{fmtRs(data.kpis.totalUdhaarOutstanding)}</div></div>
+                  <div style={{ ...cardStyle, borderLeft: '4px solid #0ea5e9' }}><div style={{ fontSize: '12px', color: '#64748b' }}>Supplier Payables</div><div style={{ fontSize: '22px', fontWeight: 800, color: '#0284c7' }}>{fmtRs((data.invoices || []).reduce((s, inv) => s + Math.max(0, inv.totalAmount - inv.paidAmount), 0))}</div></div>
                 </div>
 
                 <div style={{ ...cardStyle, marginBottom: '16px' }}>
@@ -225,7 +236,10 @@ function MerchantDashboardContent({ user, signOutUser }) {
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                     <thead><tr style={{ background: '#f1f5f9', textAlign: 'left' }}><th style={{ padding: '8px' }}>Sale ID</th><th>Branch</th><th>Total</th><th>Cost</th><th>Status</th><th>Action</th></tr></thead>
                     <tbody>
-                      {data.sales.map((s) => (
+                      {data.sales
+                        .filter((s) => !searchTerm || String(s.localSaleId || s.id).toLowerCase().includes(searchTerm.toLowerCase()) || (s.branch?.name || '').toLowerCase().includes(searchTerm.toLowerCase()))
+                        .slice((pageNum - 1) * pageSize, pageNum * pageSize)
+                        .map((s) => (
                         <tr key={s.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
                           <td style={{ padding: '8px' }}>{s.localSaleId ? `#${s.localSaleId}` : s.id.slice(0, 8)}</td>
                           <td>{s.branch?.name || 'Main'}</td>
@@ -242,6 +256,13 @@ function MerchantDashboardContent({ user, signOutUser }) {
                       {data.sales.length === 0 && <tr><td colSpan={6} style={{ padding: '12px', color: '#64748b' }}>No sales synced for the selected period.</td></tr>}
                     </tbody>
                   </table>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px', fontSize: '12px' }}>
+                    <span>Page {pageNum}</span>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button disabled={pageNum <= 1} onClick={() => setPageNum((p) => Math.max(1, p - 1))} style={btnPrimary}>Prev</button>
+                      <button disabled={pageNum * pageSize >= data.sales.length} onClick={() => setPageNum((p) => p + 1)} style={btnPrimary}>Next</button>
+                    </div>
+                  </div>
                 </div>
 
                 <div style={cardStyle}>

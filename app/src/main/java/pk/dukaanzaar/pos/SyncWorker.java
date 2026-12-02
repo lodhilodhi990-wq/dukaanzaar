@@ -4,6 +4,9 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import androidx.annotation.NonNull;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
@@ -20,6 +23,7 @@ import org.json.JSONObject;
 public class SyncWorker extends Worker {
 
     static final String DEFAULT_SYNC_BASE_URL = "http://10.0.2.2:3000/api/sync";
+    static final String DEFAULT_PROD_SYNC_BASE_URL = "https://dukaanzaar.vercel.app/api/sync";
     private static final long BASE_BACKOFF_MS = 30_000L;
     private static final long MAX_BACKOFF_MS = 3_600_000L;
     private static final int MAX_PULL_PAGES = 20;
@@ -68,15 +72,48 @@ public class SyncWorker extends Worker {
         return url.isEmpty() ? DEFAULT_SYNC_BASE_URL : url;
     }
 
+    static boolean isLocalDevUrl(String url) {
+        if (url == null) return false;
+        String lower = url.toLowerCase();
+        return lower.startsWith("http://10.0.2.2")
+                || lower.startsWith("http://localhost")
+                || lower.startsWith("http://127.0.0.1");
+    }
+
+    static boolean isTransportSecure(String baseUrl, String envMode) {
+        if (baseUrl == null || baseUrl.trim().isEmpty()) return false;
+        if (baseUrl.toLowerCase().startsWith("https://")) return true;
+        if ("PRODUCTION".equalsIgnoreCase(envMode)) return false;
+        return isLocalDevUrl(baseUrl);
+    }
+
     static long computeBackoffMs(int retryCount) {
         int exp = Math.max(0, Math.min(retryCount, 10));
         long delay = BASE_BACKOFF_MS * (1L << exp);
         return Math.min(delay, MAX_BACKOFF_MS);
     }
 
+    static boolean isNetworkAvailable(Context context) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return true;
+            Network active = cm.getActiveNetwork();
+            if (active == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+            return caps != null && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                    || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET));
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     @NonNull
     @Override
     public Result doWork() {
+        if (!isNetworkAvailable(getApplicationContext())) {
+            return Result.retry();
+        }
         Store store = new Store(getApplicationContext());
         try {
             boolean ok = runSync(store, transport);
@@ -88,7 +125,15 @@ public class SyncWorker extends Worker {
 
     static boolean runSync(Store store, HttpTransport transport) {
         SQLiteDatabase db = store.getWritableDatabase();
-        String baseUrl = normalizeBaseSyncUrl(store.getSetting("backend_url", DEFAULT_SYNC_BASE_URL));
+        String envMode = store.getSetting("sync_env_mode", "DEV");
+        String defaultUrl = "PRODUCTION".equalsIgnoreCase(envMode) ? DEFAULT_PROD_SYNC_BASE_URL : DEFAULT_SYNC_BASE_URL;
+        String baseUrl = normalizeBaseSyncUrl(store.getSetting("backend_url", defaultUrl));
+
+        if (!isTransportSecure(baseUrl, envMode)) {
+            store.setSetting("last_sync_error", "HTTPS is required for non-local production sync URLs.");
+            return false;
+        }
+
         String tenantId = store.getSetting("tenant_id", "T-001");
         String branchId = store.getSetting("branch_id", "");
         String authToken = store.getSetting("sync_auth_token", "");
@@ -97,6 +142,7 @@ public class SyncWorker extends Worker {
         String pullUrl = baseUrl + "/pull";
 
         boolean hasRetryableErrors = false;
+        String lastError = "";
         long now = System.currentTimeMillis();
 
         // 1. Push eligible local outbox events (PENDING, or ERROR past next_retry_at)
@@ -127,6 +173,7 @@ public class SyncWorker extends Worker {
                     int nextRetryCount = retryCount + 1;
                     long nextRetryAt = System.currentTimeMillis() + computeBackoffMs(nextRetryCount);
                     String errMsg = resp.error != null ? resp.error : ("HTTP " + resp.statusCode);
+                    lastError = errMsg;
                     ContentValues cv = new ContentValues();
                     cv.put("status", "ERROR");
                     cv.put("retry_count", nextRetryCount);
@@ -142,8 +189,10 @@ public class SyncWorker extends Worker {
         boolean pullSuccess = pullEvents(pullUrl, store, transport, tenantId, branchId, authToken);
         if (!pullSuccess) {
             hasRetryableErrors = true;
+            if (lastError.isEmpty()) lastError = "Remote pull failed or returned non-200 status";
         }
 
+        store.setSetting("last_sync_error", lastError);
         return !hasRetryableErrors;
     }
 

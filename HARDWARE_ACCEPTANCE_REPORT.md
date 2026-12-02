@@ -1,14 +1,13 @@
-# Hardware Acceptance Report — DukaanZaar POS v0.2
+# Hardware Acceptance Report — DukaanZaar POS v2.7.0
 
-**Verification Environment:** Windows build workstation (no physical Android smartphone or Bluetooth thermal printer attached in this session).
+**Verification Environment:** Windows build workstation (no physical Android smartphone or Bluetooth thermal printer attached).
 
 | Test Item | Status | Notes / Verification Path |
 |---|---|---|
-| Physical Android phone installation (`app-release.apk`) | **PENDING MANUAL VERIFICATION** | Sideload `web-admin/public/downloads/app-release.apk` (`v0.2`, SHA-256 `5660D5CF...D267`). |
-| Google Sign-In on physical device | **PENDING MANUAL VERIFICATION** | Requires registering SHA-1 & SHA-256 in Firebase Console for `pk.dukaanzaar.pos` first. |
-| Camera barcode & QR label scanning | **PENDING MANUAL VERIFICATION** | QR lookup logic verified in unit tests; physical camera autofocus/lighting test requires device. |
-| Offline-to-online sync over cellular/Wi-Fi | **PENDING MANUAL VERIFICATION** | Configure Production Sync URL in Sync Center on device and verify checkout -> airplane mode -> reconnect sync. |
-| 58mm Bluetooth Classic ESC/POS thermal printer | **PENDING MANUAL VERIFICATION** | Pair printer in Android Bluetooth settings, set profile `58mm` (32 cols), print saved receipt. |
-| 80mm Bluetooth Classic ESC/POS thermal printer | **PENDING MANUAL VERIFICATION** | Pair printer in Android Bluetooth settings, set profile `80mm` (48 cols), print saved receipt. |
-| PDF receipt generation & share sheet | **PENDING MANUAL VERIFICATION** | Verify Android `FileProvider` PDF export on physical Android 7–14 device. |
-| WhatsApp digital receipt sharing | **PENDING MANUAL VERIFICATION** | Verify intent share & live `/api/whatsapp/scheduler` dispatch once Meta/Baileys credentials are configured. |
+| Physical Android phone install (`app-release.apk`) | `PENDING_MANUAL_VERIFICATION` | Sideload `web-admin/public/downloads/app-release.apk` (`v2.7.0`, `versionCode=3`, SHA-256 `B4147475...E001`). |
+| Upgrade over previous version (`v0.1` / `v0.2` -> `v2.7.0`) | `PENDING_MANUAL_VERIFICATION` | Verify SQLite v1→v8 upgrade preserves existing local data on device. |
+| Google Sign-In on physical device | `PENDING_MANUAL_VERIFICATION` | Requires Firebase Console SHA-1 & SHA-256 registration for `pk.dukaanzaar.pos`. |
+| Camera capture, barcode & QR scanning | `PENDING_MANUAL_VERIFICATION` | QR lookup & photo candidate flow verified in code; physical camera test pending device. |
+| Live offline-to-online sync over cellular/Wi-Fi | `PENDING_MANUAL_VERIFICATION` | Configure Production HTTPS Sync URL in Sync Center on device. |
+| 58mm & 80mm Bluetooth Classic ESC/POS printing | `PENDING_MANUAL_VERIFICATION` | Pair printer in Android Bluetooth settings, test 32-col & 48-col receipts + disconnect recovery. |
+| PDF receipt generation & WhatsApp sharing | `PENDING_MANUAL_VERIFICATION` | Verify `FileProvider` PDF share sheet and live WhatsApp dispatch on device. |

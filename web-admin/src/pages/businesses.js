@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import LandingLayout from '../components/LandingLayout';
 
 export default function BusinessesPage() {
   const templates = [
@@ -14,19 +14,20 @@ export default function BusinessesPage() {
   ];
 
   return (
-    <div style={{ fontFamily: 'system-ui, sans-serif', padding: '2rem', maxWidth: '1000px', margin: '0 auto', color: '#1a202c' }}>
-      <Link href="/" style={{ color: '#0644ce', textDecoration: 'none', fontWeight: 600 }}>← Back to Home</Link>
-      <h1 style={{ fontSize: '2.25rem', marginTop: '1rem', color: '#0f172a' }}>Supported Business Templates</h1>
-      <p style={{ fontSize: '1.1rem', color: '#4a5568' }}>Dukaanzaar supports modular business templates that can be enabled individually or mixed per branch.</p>
+    <LandingLayout title="Business Modes — DukaanZaar POS" description="7+ tailored retail business templates in DukaanZaar POS.">
+      <div style={{ padding: '3rem 1.5rem', maxWidth: '1000px', margin: '0 auto', color: '#1a202c' }}>
+        <h1 style={{ fontSize: '2.25rem', marginTop: 0, color: '#0f172a' }}>Supported Business Templates</h1>
+        <p style={{ fontSize: '1.1rem', color: '#4a5568' }}>DukaanZaar supports modular business templates that can be enabled individually or mixed per branch.</p>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.5rem', marginTop: '2rem' }}>
-        {templates.map((t, idx) => (
-          <div key={idx} style={{ padding: '1.5rem', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
-            <h3 style={{ color: '#0644ce', marginTop: 0 }}>{t.title}</h3>
-            <p style={{ color: '#4a5568', margin: 0, fontSize: '0.95rem', lineHeight: '1.5' }}>{t.desc}</p>
-          </div>
-        ))}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.5rem', marginTop: '2rem' }}>
+          {templates.map((t, idx) => (
+            <div key={idx} style={{ padding: '1.5rem', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+              <h3 style={{ color: '#0644ce', marginTop: 0 }}>{t.title}</h3>
+              <p style={{ color: '#4a5568', margin: 0, fontSize: '0.95rem', lineHeight: '1.5' }}>{t.desc}</p>
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </LandingLayout>
   );
 }

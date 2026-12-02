@@ -82,6 +82,14 @@ export default async function handler(req, res) {
           return { updated: true, id: existing.id };
         }
 
+        const existingCount = await tx.product.count({ where: { tenantId, archived: false } });
+        if (tenant.plan === 'TRIAL' && existingCount >= 100) {
+          throw Object.assign(
+            new Error('Trial plan limit reached (100 active products). Upgrade your plan to add more products.'),
+            { statusCode: 403 }
+          );
+        }
+
         return tx.product.create({
           data: {
             tenantId,
@@ -224,38 +232,71 @@ export default async function handler(req, res) {
           include: { items: true }
         });
         if (!po) throw Object.assign(new Error('Purchase order not found'), { statusCode: 404 });
+        if (['DELIVERED', 'COMPLETED', 'REJECTED', 'CANCELLED'].includes(po.status)) {
+          throw Object.assign(
+            new Error(`Purchase order ${po.poNumber} is already ${po.status}; duplicate goods receipt blocked.`),
+            { statusCode: 409 }
+          );
+        }
 
+        const customQuantities = data.receivedQuantities && typeof data.receivedQuantities === 'object'
+          ? data.receivedQuantities
+          : null;
+
+        let anyRemaining = false;
+        let totalDeltaReceived = 0;
+
+        for (const it of po.items) {
+          const remaining = Math.max(0, it.quantity - it.receivedQty);
+          const requestedDelta = customQuantities && customQuantities[it.id] !== undefined
+            ? Math.max(0, Math.min(remaining, Number(customQuantities[it.id])))
+            : remaining;
+
+          if (requestedDelta > 0) {
+            totalDeltaReceived += requestedDelta;
+            await tx.purchaseOrderItem.update({
+              where: { id: it.id },
+              data: { receivedQty: it.receivedQty + requestedDelta }
+            });
+            if (it.productId) {
+              await tx.variant.updateMany({
+                where: { productId: it.productId },
+                data: { quantity: { increment: requestedDelta } }
+              });
+            }
+          }
+          if (it.receivedQty + requestedDelta < it.quantity) {
+            anyRemaining = true;
+          }
+        }
+
+        if (totalDeltaReceived === 0) {
+          throw Object.assign(new Error('No remaining unreceived quantities on this purchase order.'), { statusCode: 409 });
+        }
+
+        const nextStatus = anyRemaining ? 'PARTIALLY_DELIVERED' : 'DELIVERED';
         await tx.purchaseOrder.update({
           where: { id: po.id },
-          data: { status: 'DELIVERED' }
+          data: { status: nextStatus }
         });
-        for (const it of po.items) {
-          await tx.purchaseOrderItem.update({
-            where: { id: it.id },
-            data: { receivedQty: it.quantity }
-          });
-          if (it.productId) {
-            await tx.variant.updateMany({
-              where: { productId: it.productId },
-              data: { quantity: { increment: it.quantity } }
+
+        if (nextStatus === 'DELIVERED') {
+          const existingInv = await tx.supplierInvoice.findFirst({ where: { purchaseOrderId: po.id } });
+          if (!existingInv) {
+            await tx.supplierInvoice.create({
+              data: {
+                invoiceNo: `INV-${po.poNumber}`,
+                tenantId,
+                supplierId: po.supplierId,
+                purchaseOrderId: po.id,
+                totalAmount: po.totalCost,
+                paidAmount: 0,
+                status: 'UNPAID'
+              }
             });
           }
         }
-        const existingInv = await tx.supplierInvoice.findFirst({ where: { purchaseOrderId: po.id } });
-        if (!existingInv) {
-          await tx.supplierInvoice.create({
-            data: {
-              invoiceNo: `INV-${po.poNumber}`,
-              tenantId,
-              supplierId: po.supplierId,
-              purchaseOrderId: po.id,
-              totalAmount: po.totalCost,
-              paidAmount: 0,
-              status: 'UNPAID'
-            }
-          });
-        }
-        return { received: true, poNumber: po.poNumber };
+        return { received: true, poNumber: po.poNumber, status: nextStatus, deltaQty: totalDeltaReceived };
       }
 
       if (action === 'RECORD_SUPPLIER_PAYMENT') {

@@ -1992,19 +1992,29 @@ public final class MainActivity extends Activity {
         int conflicts = store.getConflictCount();
         String cursor = store.getSetting("sync_cursor", "(none)");
         String lastSyncStr = store.getSetting("last_sync_at", "");
+        String lastErr = store.getSetting("last_sync_error", "");
+        String envMode = store.getSetting("sync_env_mode", "DEV");
         String lastSyncFormatted = lastSyncStr.isEmpty() ? "Never" : new java.util.Date(Long.parseLong(lastSyncStr)).toString();
 
         TextView status = new TextView(this);
-        status.setText("Cloud Sync Center\nPending / Retry Events: " + pending +
+        status.setText("Cloud Sync Center (" + envMode + ")\nPending / Retry Events: " + pending +
                 "\nSync Conflicts: " + conflicts +
                 "\nSync Cursor: " + cursor +
-                "\nLast Sync: " + lastSyncFormatted);
+                "\nLast Sync: " + lastSyncFormatted +
+                (lastErr.isEmpty() ? "" : ("\nLast Error: " + lastErr)));
         status.setTextSize(14);
         status.setPadding(0, 0, 0, dp(10));
         layout.addView(status);
 
+        Spinner envSpinner = new Spinner(this);
+        ArrayAdapter<String> envAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, new String[]{"DEV", "PRODUCTION"});
+        envSpinner.setAdapter(envAdapter);
+        envSpinner.setSelection("PRODUCTION".equalsIgnoreCase(envMode) ? 1 : 0);
+        layout.addView(envSpinner);
+
         EditText urlIn = field(layout, "Production / Backend Sync Base URL", 16);
-        urlIn.setText(SyncWorker.normalizeBaseSyncUrl(store.getSetting("backend_url", SyncWorker.DEFAULT_SYNC_BASE_URL)));
+        urlIn.setText(SyncWorker.normalizeBaseSyncUrl(store.getSetting("backend_url",
+                "PRODUCTION".equalsIgnoreCase(envMode) ? SyncWorker.DEFAULT_PROD_SYNC_BASE_URL : SyncWorker.DEFAULT_SYNC_BASE_URL)));
 
         EditText tenantIn = field(layout, "Tenant ID", 1);
         tenantIn.setText(store.getSetting("tenant_id", "T-001"));
@@ -2017,7 +2027,14 @@ public final class MainActivity extends Activity {
                 .setView(layout)
                 .setPositiveButton("Save & Sync Now", (d, w) -> {
                     if (isOwner) {
-                        store.setSetting("backend_url", SyncWorker.normalizeBaseSyncUrl(urlIn.getText().toString()));
+                        String chosenEnv = envSpinner.getSelectedItem().toString();
+                        String normalizedUrl = SyncWorker.normalizeBaseSyncUrl(urlIn.getText().toString());
+                        if (!SyncWorker.isTransportSecure(normalizedUrl, chosenEnv)) {
+                            toast("HTTPS is required for PRODUCTION sync URLs.");
+                            return;
+                        }
+                        store.setSetting("sync_env_mode", chosenEnv);
+                        store.setSetting("backend_url", normalizedUrl);
                         String tId = tenantIn.getText().toString().trim();
                         if (!tId.isEmpty()) store.setSetting("tenant_id", tId);
                         store.setSetting("branch_id", branchIn.getText().toString().trim());
@@ -2623,12 +2640,24 @@ public final class MainActivity extends Activity {
         int p = dp(16);
         layout.setPadding(p, p, p, p);
 
-        EditText input = field(layout, "e.g. Aadha kilo mithai aur do Type-C cable", 1);
+        EditText input = field(layout, "e.g. handfree sell 200, 200 ka expense, stock kitna hai", 1);
+        secondaryButton(layout, "🎙️ Voice Input (Roman Urdu / Urdu / EN)", () -> {
+            try {
+                Intent speechIntent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                speechIntent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                speechIntent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ur-PK");
+                speechIntent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Speak item, expense, or query...");
+                startActivityForResult(speechIntent, 3003);
+            } catch (Exception e) {
+                toast("Offline mode / speech engine unavailable — type command above.");
+            }
+        });
 
         new AlertDialog.Builder(this)
-                .setTitle("Roman Urdu Proposal")
+                .setTitle("AI Sales Assistant (Roman Urdu / Voice)")
                 .setView(layout)
-                .setPositiveButton("Generate Proposal", (d, w) -> {
+                .setPositiveButton("Analyze Command", (d, w) -> {
                     String text = input.getText().toString().trim();
                     if (!text.isEmpty()) processRomanUrduProposal(text);
                 })
@@ -2643,37 +2672,120 @@ public final class MainActivity extends Activity {
         layout.setPadding(p, p, p, p);
 
         EditText nameInput = field(layout, "Product Name or Keyword", 1);
-        EditText priceInput = field(layout, "Detected Price (Rs)", 8194);
+        EditText priceInput = field(layout, "Optional Override Price (Rs)", 8194);
+        EditText qtyInput = field(layout, "Quantity (default 1)", 2);
+        secondaryButton(layout, "📷 Pick / Capture Product Photo", () -> {
+            Intent pickIntent = new Intent(Intent.ACTION_GET_CONTENT);
+            pickIntent.setType("image/*");
+            startActivityForResult(Intent.createChooser(pickIntent, "Select Product Photo"), 3004);
+        });
 
         new AlertDialog.Builder(this)
-                .setTitle("Photo / OCR Entry Proposal")
+                .setTitle("Photo / Visual Candidate Match")
                 .setView(layout)
-                .setPositiveButton("Match & Add", (d, w) -> {
+                .setPositiveButton("Find Candidates", (d, w) -> {
                     String name = nameInput.getText().toString().trim();
                     String priceStr = priceInput.getText().toString().trim();
-                    if (!name.isEmpty()) {
-                        try (Cursor c = store.searchProducts(name, null, false)) {
-                            if (c != null && c.moveToFirst()) {
-                                long pId = c.getLong(0);
-                                String matchedName = c.getString(1);
-                                cart.put(pId, cart.getOrDefault(pId, 0) + 1);
-                                if (!priceStr.isEmpty()) activePriceSnapshots.put(pId, Amounts.parse(priceStr));
-                                saveActiveCartState();
-                                sale();
-                                toast("Matched & added " + matchedName);
-                            } else {
-                                toast("No product found matching '" + name + "'");
-                            }
+                    int qty = 1;
+                    try {
+                        String qs = qtyInput.getText().toString().trim();
+                        if (!qs.isEmpty()) qty = Math.max(1, Integer.parseInt(qs));
+                    } catch (Exception ignored) {}
+                    if (name.isEmpty()) { toast("Enter a product keyword or pick a photo."); return; }
+
+                    List<Long> candidateIds = new ArrayList<>();
+                    List<String> candidateLabels = new ArrayList<>();
+                    try (Cursor c = store.searchProducts(name, null, false)) {
+                        while (c != null && c.moveToNext() && candidateIds.size() < 8) {
+                            long pId = c.getLong(0);
+                            String pName = c.getString(1);
+                            String variant = c.getString(2);
+                            long pPrice = c.getLong(4);
+                            int stock = c.getInt(6);
+                            candidateIds.add(pId);
+                            candidateLabels.add(pName + (variant != null && !variant.isEmpty() ? " (" + variant + ")" : "")
+                                    + " — " + Amounts.display(pPrice) + " [Stock: " + stock + "]");
                         }
                     }
+                    if (candidateIds.isEmpty()) {
+                        toast("No product found matching '" + name + "'");
+                        return;
+                    }
+                    final int finalQty = qty;
+                    new AlertDialog.Builder(this)
+                            .setTitle("Select & Confirm Product (" + candidateIds.size() + " matches)")
+                            .setItems(candidateLabels.toArray(new String[0]), (dlg, idx) -> {
+                                long chosenId = candidateIds.get(idx);
+                                cart.put(chosenId, cart.getOrDefault(chosenId, 0) + finalQty);
+                                if (!priceStr.isEmpty()) activePriceSnapshots.put(chosenId, Amounts.parse(priceStr));
+                                saveActiveCartState();
+                                sale();
+                                toast("Confirmed & added to cart.");
+                            })
+                            .setNegativeButton("Cancel", null)
+                            .show();
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
     }
 
     private void processRomanUrduProposal(String phrase) {
-        List<RomanUrduParser.ProposalLine> proposals = RomanUrduParser.parse(phrase);
-        if (proposals.isEmpty()) {
+        RomanUrduParser.AssistantCommand cmd = RomanUrduParser.parseCommand(phrase);
+        if (cmd.intent == RomanUrduParser.IntentType.STOCK_QUERY) {
+            int totalItems = 0;
+            int lowStock = 0;
+            try (Cursor c = store.getReadableDatabase().rawQuery("SELECT qty FROM products WHERE is_archived=0", null)) {
+                while (c.moveToNext()) {
+                    totalItems++;
+                    if (c.getInt(0) <= 5) lowStock++;
+                }
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("📦 Live Stock Summary")
+                    .setMessage("Active Products: " + totalItems + "\nLow Stock (<=5): " + lowStock)
+                    .setPositiveButton("Open Stock", (d, w) -> stock())
+                    .setNegativeButton("Close", null)
+                    .show();
+            return;
+        }
+        if (cmd.intent == RomanUrduParser.IntentType.PROFIT_QUERY) {
+            HisaabReport r = new HisaabReport();
+            r.calculate(store);
+            new AlertDialog.Builder(this)
+                    .setTitle("📈 Hisaab & Profit Summary")
+                    .setMessage("Net Sales: " + Amounts.display(r.getNetMerchandiseSales()) +
+                            "\nGross Profit: " + Amounts.display(r.getGrossProfit()) +
+                            "\nExpenses: " + Amounts.display(r.expenses) +
+                            "\nNet Profit: " + Amounts.display(r.getNetProfit()))
+                    .setPositiveButton("OK", null)
+                    .show();
+            return;
+        }
+        if (cmd.intent == RomanUrduParser.IntentType.EXPENSE) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Confirm Expense Entry")
+                    .setMessage("Record expense of " + Amounts.display(cmd.amountPaisa) + " (" + cmd.itemKeyword + ")?")
+                    .setPositiveButton("Confirm Expense", (d, w) -> {
+                        store.addExpense(cmd.amountPaisa, "AI Assistant", cmd.itemKeyword, isOwner ? "Owner" : "Cashier");
+                        toast("Expense recorded: " + Amounts.display(cmd.amountPaisa));
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
+        if (cmd.intent == RomanUrduParser.IntentType.UDHAAR) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Confirm Udhaar Sale / Entry")
+                    .setMessage("Customer: " + cmd.partyName + "\nAmount: " + Amounts.display(cmd.amountPaisa) +
+                            "\n\nOpen Udhaar & Customers to confirm customer account?")
+                    .setPositiveButton("OK", (d, w) -> showUdhaarDialog())
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
+
+        List<RomanUrduParser.ProposalLine> proposals = cmd.items;
+        if (proposals == null || proposals.isEmpty()) {
             toast("Could not extract items from phrase.");
             return;
         }
@@ -2682,22 +2794,34 @@ public final class MainActivity extends Activity {
         for (RomanUrduParser.ProposalLine line : proposals) {
             summary.append("• ").append(line.searchTerm).append(" x ").append(line.quantity).append("\n");
         }
+        if (cmd.amountPaisa > 0) {
+            summary.append("Proposed Amount: ").append(Amounts.display(cmd.amountPaisa)).append("\n");
+        }
 
         new AlertDialog.Builder(this)
                 .setTitle("Confirm Proposed Items")
-                .setMessage("Generated from phrase:\n" + summary)
+                .setMessage("Generated from command:\n" + summary)
                 .setPositiveButton("Apply to Cart", (d, w) -> {
+                    int matched = 0;
                     for (RomanUrduParser.ProposalLine line : proposals) {
                         try (Cursor c = store.searchProducts(line.searchTerm, null, false)) {
                             if (c != null && c.moveToFirst()) {
                                 long pid = c.getLong(0);
                                 cart.put(pid, cart.getOrDefault(pid, 0) + line.quantity);
+                                if (cmd.amountPaisa > 0 && proposals.size() == 1) {
+                                    activePriceSnapshots.put(pid, cmd.amountPaisa);
+                                }
+                                matched++;
                             }
                         }
                     }
+                    if (matched == 0) {
+                        toast("No matching catalog items found. Please add manually.");
+                        return;
+                    }
                     saveActiveCartState();
                     sale();
-                    toast("Proposal applied to cart.");
+                    toast("Proposal applied to cart (" + matched + " item(s)).");
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -3160,6 +3284,14 @@ public final class MainActivity extends Activity {
             } catch (Exception e) {
                 toast("Failed to save logo: " + e.getMessage());
             }
+        } else if (requestCode == 3003 && resultCode == RESULT_OK && data != null) {
+            ArrayList<String> spoken = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if (spoken != null && !spoken.isEmpty()) {
+                processRomanUrduProposal(spoken.get(0));
+            }
+        } else if (requestCode == 3004 && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            toast("Photo attached. Enter keyword to review matching catalog candidates.");
+            showPhotoProposalDialog();
         }
     }
 

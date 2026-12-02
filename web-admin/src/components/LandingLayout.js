@@ -1,12 +1,24 @@
+import Head from 'next/head';
 import Link from 'next/link';
 import LandingAiChat from './LandingAiChat';
 
-export default function LandingLayout({ children }) {
+export default function LandingLayout({
+  title = 'DukaanZaar POS — Offline-First Android POS & Multi-Tenant SaaS',
+  description = 'Offline-first Android POS billing, split payments, Udhaar ledger, 58/80mm thermal printing, and cloud multi-branch SaaS built for Pakistani retailers by Lodhi Developer.',
+  children
+}) {
   return (
     <div style={{ fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', color: '#0f172a', margin: 0, padding: 0, backgroundColor: '#f8fafc', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <Head>
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+      </Head>
       {/* Top Announcement Bar */}
       <div style={{ background: 'linear-gradient(90deg, #0f172a 0%, #0644ce 100%)', color: '#e2e8f0', textAlign: 'center', padding: '0.45rem 1rem', fontSize: '0.82rem', fontWeight: 600 }}>
-        DukaanZaar POS v0.2 Production Release — 100% Offline-First Android Billing for Pakistan
+        DukaanZaar POS v2.7 Release — 100% Offline-First Android Billing for Pakistan
       </div>
 
       {/* Sticky Header / Navbar */}
