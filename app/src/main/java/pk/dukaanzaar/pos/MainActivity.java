@@ -74,6 +74,7 @@ public final class MainActivity extends Activity {
                 .setConstraints(new androidx.work.Constraints.Builder()
                         .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
                         .build())
+                .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
                 .build();
         androidx.work.WorkManager.getInstance(this).enqueueUniquePeriodicWork(
                 "DukaanzaarSync", androidx.work.ExistingPeriodicWorkPolicy.KEEP, syncWork);
@@ -146,11 +147,18 @@ public final class MainActivity extends Activity {
     // --- DB Helper Wrappers ---
 
     private int getPendingSyncCount() {
-        SQLiteDatabase db = store.getReadableDatabase();
-        try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM outbox WHERE status='PENDING'", null)) {
-            if (c.moveToFirst()) return c.getInt(0);
-        }
-        return 0;
+        return store.getUnsyncedOutboxCount();
+    }
+
+    private void triggerImmediateSync() {
+        androidx.work.OneTimeWorkRequest req = new androidx.work.OneTimeWorkRequest.Builder(SyncWorker.class)
+                .setConstraints(new androidx.work.Constraints.Builder()
+                        .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                        .build())
+                .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+                .build();
+        androidx.work.WorkManager.getInstance(this).enqueueUniqueWork(
+                "DukaanzaarSyncImmediate", androidx.work.ExistingWorkPolicy.REPLACE, req);
     }
 
     private Cursor getSalesCursor() {
@@ -952,9 +960,23 @@ public final class MainActivity extends Activity {
     }
 
     private void signOut() {
+        int pending = getPendingSyncCount();
+        if (pending > 0) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Sign Out Blocked — Unsynced Data")
+                    .setMessage("You have " + pending + " unsynchronized transaction(s) waiting in the offline outbox.\n\nPlease connect to the internet and sync all transactions before signing out so no sales or stock updates are lost.")
+                    .setPositiveButton("Sync Now", (d, w) -> {
+                        triggerImmediateSync();
+                        toast("Sync started. Try signing out after sync completes.");
+                    })
+                    .setNegativeButton("Close", null)
+                    .show();
+            return;
+        }
+
         new AlertDialog.Builder(this)
                 .setTitle("Confirm Sign Out")
-                .setMessage("Are you sure you want to sign out? Pending offline sync queue will be preserved.")
+                .setMessage("All local transactions are synchronized. Are you sure you want to sign out?")
                 .setPositiveButton("Sign Out", (d, w) -> {
                     store.setSetting("user_logged_in", "false");
                     clearActiveCartState();
@@ -1967,17 +1989,40 @@ public final class MainActivity extends Activity {
         layout.setPadding(p, p, p, p);
 
         int pending = getPendingSyncCount();
+        int conflicts = store.getConflictCount();
+        String cursor = store.getSetting("sync_cursor", "(none)");
+        String lastSyncStr = store.getSetting("last_sync_at", "");
+        String lastSyncFormatted = lastSyncStr.isEmpty() ? "Never" : new java.util.Date(Long.parseLong(lastSyncStr)).toString();
+
         TextView status = new TextView(this);
-        status.setText("Cloud Sync Center\nPending Events: " + pending);
-        status.setTextSize(15);
+        status.setText("Cloud Sync Center\nPending / Retry Events: " + pending +
+                "\nSync Conflicts: " + conflicts +
+                "\nSync Cursor: " + cursor +
+                "\nLast Sync: " + lastSyncFormatted);
+        status.setTextSize(14);
+        status.setPadding(0, 0, 0, dp(10));
         layout.addView(status);
 
+        EditText urlIn = field(layout, "Production / Backend Sync Base URL", 16);
+        urlIn.setText(SyncWorker.normalizeBaseSyncUrl(store.getSetting("backend_url", SyncWorker.DEFAULT_SYNC_BASE_URL)));
+
+        EditText tenantIn = field(layout, "Tenant ID", 1);
+        tenantIn.setText(store.getSetting("tenant_id", "T-001"));
+
+        EditText branchIn = field(layout, "Branch ID (optional)", 1);
+        branchIn.setText(store.getSetting("branch_id", ""));
+
         new AlertDialog.Builder(this)
-                .setTitle("Sync Center")
+                .setTitle("Sync Center & Production Config")
                 .setView(layout)
-                .setPositiveButton("Sync Now", (d, w) -> {
-                    androidx.work.WorkManager.getInstance(this).enqueue(
-                            new androidx.work.OneTimeWorkRequest.Builder(SyncWorker.class).build());
+                .setPositiveButton("Save & Sync Now", (d, w) -> {
+                    if (isOwner) {
+                        store.setSetting("backend_url", SyncWorker.normalizeBaseSyncUrl(urlIn.getText().toString()));
+                        String tId = tenantIn.getText().toString().trim();
+                        if (!tId.isEmpty()) store.setSetting("tenant_id", tId);
+                        store.setSetting("branch_id", branchIn.getText().toString().trim());
+                    }
+                    triggerImmediateSync();
                     toast("Sync requested.");
                 })
                 .setNegativeButton("Close", null)
@@ -2217,6 +2262,99 @@ public final class MainActivity extends Activity {
                 .show();
     }
 
+    private List<String> getProductSuggestions() {
+        List<String> list = new ArrayList<>();
+
+        try (Cursor c = store.getReadableDatabase().rawQuery("SELECT DISTINCT name FROM products WHERE is_archived=0 ORDER BY name", null)) {
+            while (c.moveToNext()) {
+                String n = c.getString(0);
+                if (n != null && !n.trim().isEmpty() && !list.contains(n)) {
+                    list.add(n.trim());
+                }
+            }
+        } catch (Exception ignored) {}
+
+        String mode = store.getSetting("business_mode", "TECH");
+
+        if ("TECH".equalsIgnoreCase(mode)) {
+            String[] techTemplates = new String[]{
+                "Type-C Fast Charging Cable 1m",
+                "Type-C Fast Charging Cable 2m",
+                "Lightning Braided iPhone Cable 1m",
+                "USB-A to Type-C Charging Cable",
+                "65W GaN Fast Wall Charger",
+                "20W PD Type-C Power Adapter",
+                "Wireless Bluetooth Earbuds TWS",
+                "Handsfree Heavy Bass Earphones 3.5mm",
+                "Portable Bluetooth Speaker 10W",
+                "Power Bank 10000mAh Dual USB",
+                "OTG Adapter Type-C to USB 3.0",
+                "Car Charger Fast Dual Port 36W",
+                "Tempered Glass Screen Protector",
+                "Silicon Soft Back Cover Case"
+            };
+            for (String t : techTemplates) { if (!list.contains(t)) list.add(t); }
+        } else if ("MEDICAL".equalsIgnoreCase(mode)) {
+            String[] medTemplates = new String[]{
+                "Panadol Extra 500mg Tablets",
+                "Brufen 400mg Film Coated Tablets",
+                "Disprin 300mg Soluble Tablets",
+                "Rigix 10mg Anti-Allergy Tablets",
+                "Flagyl 400mg Tablets",
+                "Calpol 120mg Suspension Syrup",
+                "Augmentin 625mg Tablets",
+                "Gaviscon Liquid Syrup 120ml",
+                "Surbex Z Multivitamin Tablets",
+                "Polyfax Skin Ointment 20g"
+            };
+            for (String m : medTemplates) { if (!list.contains(m)) list.add(m); }
+        } else if ("BAKERY".equalsIgnoreCase(mode)) {
+            String[] bakeryTemplates = new String[]{
+                "Fresh Chocolate Fudge Cake 1kg",
+                "Special Badam Mithai Box 1kg",
+                "Gulab Jamun Fresh 1kg",
+                "Plain Rusk Family Pack 500g",
+                "Fruit Cake Slice 250g",
+                "Assorted Bakery Biscuits 500g"
+            };
+            for (String b : bakeryTemplates) { if (!list.contains(b)) list.add(b); }
+        } else if ("RESTAURANT".equalsIgnoreCase(mode)) {
+            String[] restTemplates = new String[]{
+                "Chicken Dum Biryani Single",
+                "Chicken Karahi Special Half",
+                "Special Mutton Seekh Kabab 4 Pcs",
+                "Garlic Naan Fresh",
+                "Zinger Burger Special Meal",
+                "Cold Drink 1.5 Litre Bottle"
+            };
+            for (String r : restTemplates) { if (!list.contains(r)) list.add(r); }
+        } else if ("GARMENTS".equalsIgnoreCase(mode)) {
+            String[] garmTemplates = new String[]{
+                "Cotton Formal Dress Shirt",
+                "Casual Slim Fit Denim Jeans",
+                "Men Polo T-Shirt Premium",
+                "Leather Casual Shoes Pair"
+            };
+            for (String g : garmTemplates) { if (!list.contains(g)) list.add(g); }
+        } else {
+            String[] genTemplates = new String[]{
+                "Olpers Milk 1 Litre",
+                "MilkPak Milk 1 Litre",
+                "Tapal Danedar Tea 950g",
+                "Lipton Yellow Label Tea 500g",
+                "Shan Chana Masala 50g",
+                "Dalda Cooking Oil 1 Litre",
+                "Sufi Banaspati Ghee 1kg",
+                "Surf Excel Washing Powder 1kg",
+                "Lux Beauty Soap 140g",
+                "National Tomato Ketchup 500g"
+            };
+            for (String gen : genTemplates) { if (!list.contains(gen)) list.add(gen); }
+        }
+
+        return list;
+    }
+
     private void productDialog(Long productId) {
         if (!isOwner) { promptOwnerPin(() -> productDialog(productId)); return; }
 
@@ -2225,7 +2363,21 @@ public final class MainActivity extends Activity {
         int p = dp(16);
         layout.setPadding(p, p, p, p);
 
-        EditText nameIn = field(layout, "Product Name", 1);
+        AutoCompleteTextView nameIn = new AutoCompleteTextView(this);
+        nameIn.setHint("Product Name (Type for auto-suggestions)");
+        nameIn.setThreshold(1);
+        nameIn.setSingleLine();
+        nameIn.setPadding(dp(12), dp(12), dp(12), dp(12));
+        nameIn.setBackground(drawable(SURFACE_WHITE, dp(6)));
+        LinearLayout.LayoutParams lpName = new LinearLayout.LayoutParams(-1, -2);
+        lpName.setMargins(0, dp(4), 0, dp(8));
+        nameIn.setLayoutParams(lpName);
+        layout.addView(nameIn);
+
+        List<String> suggestions = getProductSuggestions();
+        ArrayAdapter<String> autoAdapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, suggestions);
+        nameIn.setAdapter(autoAdapter);
+
         EditText variantIn = field(layout, "Variant (e.g. 500g, Type-C)", 1);
         EditText skuIn = field(layout, "SKU / Barcode", 1);
         EditText priceIn = field(layout, "Sale Price (Rs)", 8194);

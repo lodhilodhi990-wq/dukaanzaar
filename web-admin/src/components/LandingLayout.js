@@ -6,7 +6,7 @@ export default function LandingLayout({ children }) {
     <div style={{ fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', color: '#0f172a', margin: 0, padding: 0, backgroundColor: '#f8fafc', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       {/* Top Announcement Bar */}
       <div style={{ background: 'linear-gradient(90deg, #0f172a 0%, #0644ce 100%)', color: '#e2e8f0', textAlign: 'center', padding: '0.45rem 1rem', fontSize: '0.82rem', fontWeight: 600 }}>
-        DukaanZaar POS v0.1 Release Candidate is Live — 100% Offline-First Android Billing for Pakistan
+        DukaanZaar POS v0.2 Production Release — 100% Offline-First Android Billing for Pakistan
       </div>
 
       {/* Sticky Header / Navbar */}

@@ -13,8 +13,14 @@ google-services.json
 .gradle/
 build/
 app/build/
+node_modules/
+whatsapp-worker/node_modules/
 web-admin/node_modules/
 web-admin/.next/
+web-admin/firebase-public/
 web-admin/.env
 web-admin/.env.local
 web-admin/prisma/*.db
+web-admin/backups/
+.vscode/
+whatsapp-worker/wa_auth_sessions/

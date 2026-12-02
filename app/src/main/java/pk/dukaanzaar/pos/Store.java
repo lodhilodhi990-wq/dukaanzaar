@@ -13,9 +13,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 final class Store extends SQLiteOpenHelper {
-    static final int VERSION = 7;
+    static final int VERSION = 8;
 
     Store(Context context) { super(context, "dukaanzaar.db", null, VERSION); }
     Store(Context context, String name, int version) { super(context, name, null, version); }
@@ -32,6 +34,7 @@ final class Store extends SQLiteOpenHelper {
 
         // Phase B-D schema additions (Operations & Cloud Sync setup)
         createOutboxTable(db);
+        createRemoteSyncTables(db);
         createOperationsTables(db);
         createHisaabTables(db);
         createSettingsTable(db);
@@ -174,7 +177,25 @@ final class Store extends SQLiteOpenHelper {
                 "operation_id TEXT UNIQUE NOT NULL," +
                 "event_type TEXT NOT NULL," +
                 "payload TEXT NOT NULL," +
-                "status TEXT NOT NULL DEFAULT 'PENDING'," + // PENDING, SYNCED, ERROR
+                "status TEXT NOT NULL DEFAULT 'PENDING'," + // PENDING, SYNCED, ERROR, CONFLICT
+                "retry_count INTEGER NOT NULL DEFAULT 0," +
+                "next_retry_at INTEGER NOT NULL DEFAULT 0," +
+                "last_error TEXT," +
+                "created INTEGER NOT NULL)");
+    }
+
+    private void createRemoteSyncTables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS applied_remote_events (" +
+                "operation_id TEXT PRIMARY KEY," +
+                "event_type TEXT NOT NULL," +
+                "applied_at INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_conflicts (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "operation_id TEXT NOT NULL," +
+                "event_type TEXT NOT NULL," +
+                "local_payload TEXT," +
+                "server_message TEXT," +
+                "resolved INTEGER NOT NULL DEFAULT 0," +
                 "created INTEGER NOT NULL)");
     }
 
@@ -406,6 +427,17 @@ final class Store extends SQLiteOpenHelper {
         if (oldVersion < 7) {
             upgradeProductsTableForV4(db);
             createWhatsAppLogsTable(db);
+        }
+        if (oldVersion < 8) {
+            createOutboxTable(db);
+            createOperationsTables(db);
+            createHisaabTables(db);
+            createSettingsTable(db);
+            db.execSQL("CREATE TABLE IF NOT EXISTS bill_links (sale_id INTEGER PRIMARY KEY, token TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, expires_at INTEGER NOT NULL)");
+            addColumnIfNotExists(db, "outbox", "retry_count", "INTEGER NOT NULL DEFAULT 0");
+            addColumnIfNotExists(db, "outbox", "next_retry_at", "INTEGER NOT NULL DEFAULT 0");
+            addColumnIfNotExists(db, "outbox", "last_error", "TEXT");
+            createRemoteSyncTables(db);
         }
     }
 
@@ -1001,11 +1033,57 @@ final class Store extends SQLiteOpenHelper {
             attemptValues.put("created", now);
             db.insertOrThrow("checkout_attempts", null, attemptValues);
 
+            JSONArray itemsJson = new JSONArray();
+            try (Cursor ic = db.rawQuery("SELECT product_id, product_name, quantity, basis, price, cost, amount FROM sale_items WHERE sale_id=?", new String[]{Long.toString(saleId)})) {
+                while (ic.moveToNext()) {
+                    JSONObject itemObj = new JSONObject();
+                    itemObj.put("product_id", ic.isNull(0) ? JSONObject.NULL : ic.getLong(0));
+                    itemObj.put("name", ic.getString(1));
+                    itemObj.put("qty", ic.getInt(2));
+                    itemObj.put("basis", ic.getInt(3));
+                    itemObj.put("price", ic.getLong(4));
+                    itemObj.put("cost", ic.getLong(5));
+                    itemObj.put("amount", ic.getLong(6));
+                    itemsJson.put(itemObj);
+                }
+            } catch (Exception ignored) {}
+
+            JSONArray tendersJson = new JSONArray();
+            for (Tender t : effectiveTenders) {
+                try {
+                    JSONObject tObj = new JSONObject();
+                    tObj.put("method", t.method.name());
+                    tObj.put("amount", t.amount);
+                    tObj.put("reference", t.reference);
+                    if (t.customerName != null && !t.customerName.isEmpty()) tObj.put("customer_name", t.customerName);
+                    if (t.customerPhone != null && !t.customerPhone.isEmpty()) tObj.put("customer_phone", t.customerPhone);
+                    tendersJson.put(tObj);
+                } catch (Exception ignored) {}
+            }
+
+            String salePayloadStr;
+            try {
+                JSONObject salePayload = new JSONObject();
+                salePayload.put("sale_id", saleId);
+                salePayload.put("total", total);
+                salePayload.put("cost", cost);
+                salePayload.put("branch", branchName);
+                salePayload.put("shop_name", shopName);
+                salePayload.put("created", now);
+                salePayload.put("items", itemsJson);
+                salePayload.put("tenders", tendersJson);
+                salePayloadStr = salePayload.toString();
+            } catch (Exception e) {
+                salePayloadStr = "{\"sale_id\": " + saleId + ", \"total\": " + total + "}";
+            }
+
             ContentValues outboxValues = new ContentValues();
             outboxValues.put("operation_id", resolvedCheckoutId);
             outboxValues.put("event_type", "SALE");
-            outboxValues.put("payload", "{\"sale_id\": " + saleId + ", \"total\": " + total + "}");
+            outboxValues.put("payload", salePayloadStr);
             outboxValues.put("status", "PENDING");
+            outboxValues.put("retry_count", 0);
+            outboxValues.put("next_retry_at", 0);
             outboxValues.put("created", now);
             db.insertOrThrow("outbox", null, outboxValues);
 
@@ -1190,12 +1268,27 @@ final class Store extends SQLiteOpenHelper {
             returnCv.put("created", now);
             long returnId = db.insertOrThrow("returns", null, returnCv);
 
+            String returnPayloadStr;
+            try {
+                JSONObject retPayload = new JSONObject();
+                retPayload.put("return_id", returnId);
+                retPayload.put("sale_id", saleId);
+                retPayload.put("total_refund", totalRefundAmount);
+                retPayload.put("reason", reason.trim());
+                retPayload.put("created", now);
+                returnPayloadStr = retPayload.toString();
+            } catch (Exception e) {
+                returnPayloadStr = "{\"return_id\": " + returnId + ", \"sale_id\": " + saleId + ", \"total_refund\": " + totalRefundAmount + "}";
+            }
+
             ContentValues outboxValues = new ContentValues();
             outboxValues.put("operation_id", resolvedAttemptId);
             outboxValues.put("event_type", "RETURN");
-            outboxValues.put("payload", "{\"return_id\": " + returnId + ", \"total_refund\": " + totalRefundAmount + "}");
+            outboxValues.put("payload", returnPayloadStr);
             outboxValues.put("status", "PENDING");
-            outboxValues.put("created", System.currentTimeMillis());
+            outboxValues.put("retry_count", 0);
+            outboxValues.put("next_retry_at", 0);
+            outboxValues.put("created", now);
             db.insertOrThrow("outbox", null, outboxValues);
 
             for (ContentValues riv : returnItemValuesList) {
@@ -1550,5 +1643,231 @@ final class Store extends SQLiteOpenHelper {
         ContentValues cv = new ContentValues();
         cv.put("status", newStatus);
         db.update("online_orders", cv, "order_id=?", new String[]{orderId});
+    }
+
+    // --- Cloud Sync, Idempotency & Conflict Resolution ---
+
+    public int getUnsyncedOutboxCount() {
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM outbox WHERE status IN ('PENDING', 'ERROR')", null)) {
+            if (c.moveToFirst()) return c.getInt(0);
+        }
+        return 0;
+    }
+
+    public int getConflictCount() {
+        SQLiteDatabase db = getReadableDatabase();
+        try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM outbox WHERE status='CONFLICT'", null)) {
+            if (c.moveToFirst()) return c.getInt(0);
+        }
+        return 0;
+    }
+
+    private void setSettingInTx(SQLiteDatabase db, String key, String value) {
+        ContentValues cv = new ContentValues();
+        cv.put("setting_key", key);
+        cv.put("setting_value", value);
+        db.insertWithOnConflict("settings", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    public void recordOutboxConflict(long outboxId, String operationId, String eventType, String localPayload, String serverMessage) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ContentValues cv = new ContentValues();
+            cv.put("status", "CONFLICT");
+            cv.put("last_error", serverMessage);
+            db.update("outbox", cv, "id=?", new String[]{String.valueOf(outboxId)});
+
+            ContentValues conflictCv = new ContentValues();
+            conflictCv.put("operation_id", operationId);
+            conflictCv.put("event_type", eventType);
+            conflictCv.put("local_payload", localPayload);
+            conflictCv.put("server_message", serverMessage);
+            conflictCv.put("resolved", 0);
+            conflictCv.put("created", System.currentTimeMillis());
+            db.insert("sync_conflicts", null, conflictCv);
+
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    public void saveSyncedBillUrl(long saleId, String publicBillUrl) {
+        if (publicBillUrl == null || publicBillUrl.trim().isEmpty()) return;
+        int idx = publicBillUrl.indexOf("token=");
+        if (idx < 0) return;
+        String token = publicBillUrl.substring(idx + 6);
+        int amp = token.indexOf('&');
+        if (amp >= 0) token = token.substring(0, amp);
+        if (token.isEmpty()) return;
+
+        long now = System.currentTimeMillis();
+        ContentValues cv = new ContentValues();
+        cv.put("sale_id", saleId);
+        cv.put("token", token);
+        cv.put("created", now);
+        cv.put("expires_at", now + (7L * 24L * 3600L * 1000L));
+        getWritableDatabase().insertWithOnConflict("bill_links", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    /**
+     * Parses a remote /api/sync/pull JSON response and applies all events + updates sync_cursor
+     * atomically inside a single SQLite transaction.
+     *
+     * @return nextCursor returned by the server (or null if none).
+     */
+    public String applyRemoteSyncBatch(String jsonResponse) {
+        if (jsonResponse == null || jsonResponse.trim().isEmpty()) return null;
+        final JSONObject root;
+        try {
+            root = new JSONObject(jsonResponse);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid sync pull JSON payload", e);
+        }
+
+        JSONArray events = root.optJSONArray("events");
+        String nextCursor = root.isNull("nextCursor") ? null : root.optString("nextCursor", null);
+        if (nextCursor != null && nextCursor.trim().isEmpty()) nextCursor = null;
+
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            long now = System.currentTimeMillis();
+            if (events != null) {
+                for (int i = 0; i < events.length(); i++) {
+                    JSONObject ev = events.getJSONObject(i);
+                    String opId = ev.optString("operationId", ev.optString("operation_id", "")).trim();
+                    String eventType = ev.optString("eventType", ev.optString("event_type", "")).trim();
+                    JSONObject payload = ev.optJSONObject("payload");
+                    if (opId.isEmpty() || eventType.isEmpty()) continue;
+
+                    // 1. Idempotency check: skip if already applied remotely
+                    boolean alreadyApplied = false;
+                    try (Cursor ac = db.rawQuery("SELECT 1 FROM applied_remote_events WHERE operation_id=?", new String[]{opId})) {
+                        if (ac.moveToFirst()) alreadyApplied = true;
+                    }
+                    if (alreadyApplied) continue;
+
+                    // 2. Echo prevention: skip if originated from this device's own outbox/checkout
+                    boolean isLocalEcho = false;
+                    try (Cursor oc = db.rawQuery("SELECT 1 FROM outbox WHERE operation_id=?", new String[]{opId})) {
+                        if (oc.moveToFirst()) isLocalEcho = true;
+                    }
+                    if (!isLocalEcho) {
+                        try (Cursor cc = db.rawQuery("SELECT 1 FROM checkout_attempts WHERE checkout_id=?", new String[]{opId})) {
+                            if (cc.moveToFirst()) isLocalEcho = true;
+                        }
+                    }
+
+                    if (!isLocalEcho && payload != null) {
+                        applySingleRemoteEvent(db, opId, eventType, payload, now);
+                    }
+
+                    ContentValues appliedCv = new ContentValues();
+                    appliedCv.put("operation_id", opId);
+                    appliedCv.put("event_type", eventType);
+                    appliedCv.put("applied_at", now);
+                    db.insertWithOnConflict("applied_remote_events", null, appliedCv, SQLiteDatabase.CONFLICT_IGNORE);
+                }
+            }
+
+            if (nextCursor != null) {
+                setSettingInTx(db, "sync_cursor", nextCursor);
+            }
+            setSettingInTx(db, "last_sync_at", String.valueOf(now));
+
+            db.setTransactionSuccessful();
+            return nextCursor;
+        } catch (RuntimeException re) {
+            throw re;
+        } catch (Exception e) {
+            throw new IllegalStateException("Failed to apply remote sync batch atomically", e);
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private void applySingleRemoteEvent(SQLiteDatabase db, String opId, String eventType, JSONObject payload, long now) {
+        if ("PRODUCT_UPSERT".equalsIgnoreCase(eventType) || "UPSERT_PRODUCT".equalsIgnoreCase(eventType)) {
+            String name = payload.optString("name", "").trim();
+            if (name.isEmpty()) return;
+            String variant = payload.optString("variant_name", payload.optString("variantName", "")).trim();
+            String barcode = payload.optString("sku_barcode", payload.optString("skuBarcode", "")).trim();
+            long price = payload.optLong("price", 0);
+            long cost = payload.optLong("cost", 0);
+            int basis = payload.optInt("basis", 1) == 1000 ? 1000 : 1;
+            int qty = Math.max(0, payload.optInt("qty", payload.optInt("quantity", 0)));
+            int archived = payload.optBoolean("archived", false) ? 1 : 0;
+
+            Long existingId = null;
+            if (!barcode.isEmpty()) {
+                try (Cursor c = db.rawQuery("SELECT id FROM products WHERE sku_barcode=?", new String[]{barcode})) {
+                    if (c.moveToFirst()) existingId = c.getLong(0);
+                }
+            }
+            if (existingId == null) {
+                try (Cursor c = db.rawQuery("SELECT id FROM products WHERE name=? AND COALESCE(variant_name,'')=?", new String[]{name, variant})) {
+                    if (c.moveToFirst()) existingId = c.getLong(0);
+                }
+            }
+
+            ContentValues cv = new ContentValues();
+            cv.put("name", name);
+            cv.put("variant_name", variant);
+            cv.put("sku_barcode", barcode);
+            cv.put("price", price);
+            cv.put("cost", cost);
+            cv.put("basis", basis);
+            cv.put("qty", qty);
+            cv.put("is_archived", archived);
+            if (existingId != null) {
+                db.update("products", cv, "id=?", new String[]{String.valueOf(existingId)});
+            } else {
+                db.insertOrThrow("products", null, cv);
+            }
+        } else if ("STOCK_ADJUSTMENT".equalsIgnoreCase(eventType) || "ADJUST_STOCK".equalsIgnoreCase(eventType)) {
+            String barcode = payload.optString("sku_barcode", "").trim();
+            long productId = payload.optLong("product_id", -1);
+            int delta = payload.optInt("delta", 0);
+            if (productId <= 0 && !barcode.isEmpty()) {
+                try (Cursor c = db.rawQuery("SELECT id FROM products WHERE sku_barcode=?", new String[]{barcode})) {
+                    if (c.moveToFirst()) productId = c.getLong(0);
+                }
+            }
+            if (productId > 0 && delta != 0) {
+                db.execSQL("UPDATE products SET qty = MAX(0, qty + ?) WHERE id=?", new Object[]{delta, productId});
+            }
+        } else if ("SALE".equalsIgnoreCase(eventType)) {
+            // Remote branch/device sale sync: record receipt summary idempotently without duplicating local stock if not matching local product ID
+            long total = payload.optLong("total", 0);
+            long cost = payload.optLong("cost", 0);
+            String branch = payload.optString("branch", "Remote Branch");
+            long remoteSaleId = payload.optLong("sale_id", 0);
+
+            ContentValues sv = new ContentValues();
+            sv.put("receipt", "Remote Sync Sale #" + remoteSaleId + " (" + branch + ")\nTotal " + Amounts.display(total));
+            sv.put("total", total);
+            sv.put("cost", cost);
+            sv.put("created", payload.optLong("created", now));
+            long localSaleId = db.insertOrThrow("sales", null, sv);
+
+            ContentValues attemptCv = new ContentValues();
+            attemptCv.put("checkout_id", opId);
+            attemptCv.put("sale_id", localSaleId);
+            attemptCv.put("payload_hash", "REMOTE:" + opId);
+            attemptCv.put("status", "COMMITTED");
+            attemptCv.put("created", now);
+            db.insertWithOnConflict("checkout_attempts", null, attemptCv, SQLiteDatabase.CONFLICT_IGNORE);
+        } else if ("SETTING_UPDATE".equalsIgnoreCase(eventType)) {
+            String key = payload.optString("key", "").trim();
+            String val = payload.optString("value", "");
+            if ("shop_display_name".equals(key) || "branch_name".equals(key) ||
+                "public_bill_domain".equals(key) || "receipt_footer".equals(key) ||
+                "subscription_status".equals(key)) {
+                setSettingInTx(db, key, val);
+            }
+        }
     }
 }

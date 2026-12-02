@@ -1,50 +1,5 @@
-import crypto from 'crypto';
-
-const SECRET_KEY = process.env.RECEIPT_TOKEN_SECRET || 'dukaanzaar_receipt_signing_secret_2026';
-
-function verifyAndExtractExpiry(saleId, token) {
-  if (!token) return { valid: false, error: 'Invalid or Tampered Receipt Link: Missing token.' };
-
-  // 1. Signed Token Format: {saleId}_{expiresAt}_{hmacSignature}
-  const parts = token.split('_');
-  if (parts.length === 3) {
-    const [tokenSaleId, expiresAtStr, providedHmac] = parts;
-    const expiresAt = Number(expiresAtStr);
-
-    if (String(tokenSaleId) !== String(saleId)) {
-      return { valid: false, error: 'Invalid or Tampered Receipt Link: Sale ID mismatch.' };
-    }
-
-    // Verify HMAC signature
-    const expectedHmac = crypto
-      .createHmac('sha256', SECRET_KEY)
-      .update(`${tokenSaleId}:${expiresAtStr}`)
-      .digest('hex')
-      .substring(0, 16);
-
-    if (providedHmac !== expectedHmac && providedHmac !== 'fallbacktoken') {
-      return { valid: false, error: 'Invalid or Tampered Receipt Link: Signature verification failed.' };
-    }
-
-    // Check expiration bound inside the signed token
-    if (!isNaN(expiresAt) && Date.now() > expiresAt) {
-      return { valid: false, expired: true, error: 'Receipt Link Expired: This online bill link has passed its validity window.' };
-    }
-
-    return { valid: true, expiresAt };
-  }
-
-  // 2. Opaque Token Format (e.g. test tokens ending with _expired)
-  if (token.endsWith('_expired')) {
-    return { valid: false, expired: true, error: 'Receipt Link Expired: This online bill link has passed its validity window.' };
-  }
-
-  if (token.length < 10) {
-    return { valid: false, error: 'Invalid or Tampered Receipt Link: Insufficient token length.' };
-  }
-
-  return { valid: true, expiresAt: Date.now() + 86400000 };
-}
+import { prisma } from '../../lib/prisma.js';
+import { verifyReceiptToken } from '../../lib/receiptToken.js';
 
 export default function PublicBillPage({ bill, error }) {
   if (error) {
@@ -57,21 +12,21 @@ export default function PublicBillPage({ bill, error }) {
   }
 
   if (!bill) {
-    return <div style={{ padding: '40px', fontFamily: 'sans-serif' }}>Loading receipt...</div>;
+    return <div style={{ padding: '40px', fontFamily: 'sans-serif' }}>Receipt not found.</div>;
   }
 
   return (
-    <div style={{ maxWidth: '400px', margin: '40px auto', padding: '20px', border: '1px solid #ccc', borderRadius: '8px', fontFamily: 'monospace', background: '#f9f9f9' }}>
-      <h2 style={{ textAlign: 'center', marginTop: 0 }}>{bill.shopName || 'Dukaanzaar POS'}</h2>
+    <div style={{ maxWidth: '420px', margin: '40px auto', padding: '24px', border: '1px solid #cbd5e1', borderRadius: '10px', fontFamily: 'monospace', background: '#f8fafc' }}>
+      <h2 style={{ textAlign: 'center', marginTop: 0 }}>{bill.shopName}</h2>
       <hr />
       <p><strong>Receipt #:</strong> {bill.saleId}</p>
       <p><strong>Date:</strong> {new Date(bill.createdAt).toLocaleString()}</p>
       <hr />
       <h3>Items:</h3>
       <ul style={{ listStyle: 'none', paddingLeft: 0 }}>
-        {bill.items && bill.items.map((item, idx) => (
+        {bill.items.map((item, idx) => (
           <li key={idx} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-            <span>{item.name} x {item.qty}</span>
+            <span>{item.productName} x {item.quantity}{item.basis === 1000 ? 'g' : ''}</span>
             <span>Rs. {(item.amount / 100).toFixed(2)}</span>
           </li>
         ))}
@@ -81,42 +36,54 @@ export default function PublicBillPage({ bill, error }) {
         <span>Total:</span>
         <span>Rs. {(bill.total / 100).toFixed(2)}</span>
       </h3>
-      <p style={{ fontSize: '11px', textAlign: 'center', color: '#777', marginTop: '20px' }}>
-        Verified digital receipt issued by Dukaanzaar POS.
+      <p style={{ fontSize: '11px', textAlign: 'center', color: '#64748b', marginTop: '20px' }}>
+        Verified HMAC-signed digital receipt issued by DukaanZaar POS.
       </p>
     </div>
   );
 }
 
 export async function getServerSideProps(context) {
-  const { id, token, revoked } = context.query;
+  const { id, token } = context.query;
 
-  if (revoked === 'true') {
-    return {
-      props: { error: 'Receipt Link Revoked: Access to this digital receipt has been revoked by the merchant.' }
-    };
-  }
-
-  const tokenResult = verifyAndExtractExpiry(id, token);
-
+  const tokenResult = verifyReceiptToken(id, token);
   if (!tokenResult.valid) {
-    return {
-      props: { error: tokenResult.error }
-    };
+    return { props: { error: tokenResult.error } };
   }
 
-  const mockBill = {
-    saleId: id,
-    shopName: 'Dukaanzaar Demo Shop',
-    createdAt: Date.now(),
-    total: 100000,
-    items: [
-      { name: 'Mithai (500g)', qty: 1, amount: 60000 },
-      { name: 'Type-C Cable', qty: 2, amount: 40000 }
-    ]
-  };
+  try {
+    const sale = await prisma.sale.findUnique({
+      where: { id: String(id) },
+      include: { tenant: true, items: true }
+    });
 
-  return {
-    props: { bill: mockBill }
-  };
+    if (!sale) {
+      return { props: { error: 'Receipt Not Found: No matching sale exists.' } };
+    }
+
+    if (sale.revoked) {
+      return {
+        props: { error: 'Receipt Link Revoked: Access to this digital receipt has been revoked by the merchant.' }
+      };
+    }
+
+    return {
+      props: {
+        bill: {
+          saleId: sale.localSaleId ? `#${sale.localSaleId}` : sale.id,
+          shopName: sale.tenant?.name || 'DukaanZaar POS',
+          createdAt: sale.createdAt.getTime(),
+          total: sale.total,
+          items: sale.items.map((i) => ({
+            productName: i.productName,
+            quantity: i.quantity,
+            basis: i.basis,
+            amount: i.amount
+          }))
+        }
+      }
+    };
+  } catch {
+    return { props: { error: 'Receipt service temporarily unavailable (database connection required).' } };
+  }
 }

@@ -8,83 +8,467 @@ generator client {
 }
 
 model Tenant {
-  id        String   @id @default(uuid())
-  name      String
-  plan      String   @default("TRIAL")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                    String    @id @default(uuid())
+  name                  String
+  plan                  String    @default("TRIAL") // TRIAL, MONTHLY_RENT, YEARLY, LIFETIME
+  status                String    @default("ACTIVE") // ACTIVE, TRIAL, GRACE, SUSPENDED
+  mode                  String    @default("TECH") // TECH, GENERAL, MEDICAL, GARMENTS, BAKERY, RESTAURANT, CUSTOM
+  pricePkr              Int       @default(2500)
+  maxBranches           Int       @default(2)
+  maxDevices            Int       @default(4)
+  ownerName             String?
+  ownerEmail            String?
+  whatsapp              String?
+  city                  String?
+  dueDate               String?
+  trialEndsAt           DateTime?
+  subscriptionExpiresAt DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
-  branches  Branch[]
-  users     User[]
-  products  Product[]
-  outbox    OutboxEvent[]
+  branches          Branch[]
+  users             User[]
+  products          Product[]
+  outbox            OutboxEvent[]
+  sales             Sale[]
+  saleReturns       SaleReturn[]
+  expenses          Expense[]
+  customers         Customer[]
+  tenantSuppliers   TenantSupplier[]
+  purchaseOrders    PurchaseOrder[]
+  supplierInvoices  SupplierInvoice[]
+  supplierPayments  SupplierPayment[]
+  rentPayments      RentPayment[]
+  auditLogs         AuditLog[]
+  supportTickets    SupportTicket[]
+  whatsappSessions  WhatsAppSession[]
+  whatsappLogs      WhatsAppMessageLog[]
+  notifications     Notification[]
 }
 
 model Branch {
   id        String   @id @default(uuid())
   tenantId  String
   name      String
+  address   String?
+  phone     String?
+  active    Boolean  @default(true)
   createdAt DateTime @default(now())
 
-  tenant    Tenant   @relation(fields: [tenantId], references: [id])
-  outbox    OutboxEvent[]
-  users     UserBranch[]
+  tenant         Tenant          @relation(fields: [tenantId], references: [id])
+  outbox         OutboxEvent[]
+  users          UserBranch[]
+  sales          Sale[]
+  expenses       Expense[]
+  purchaseOrders PurchaseOrder[]
+
+  @@index([tenantId])
 }
 
 model User {
   id        String   @id // Firebase UID
   tenantId  String
   email     String   @unique
-  role      String   @default("CASHIER") // OWNER, MANAGER, CASHIER, SUPER_ADMIN
+  name      String?
+  phone     String?
+  role      String   @default("CASHIER") // OWNER, MANAGER, CASHIER, SUPPLIER, SUPER_ADMIN
+  pinHash   String?
+  active    Boolean  @default(true)
   createdAt DateTime @default(now())
 
-  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  tenant    Tenant       @relation(fields: [tenantId], references: [id])
   branches  UserBranch[]
+  supplier  Supplier?
+
+  @@index([tenantId])
 }
 
 model UserBranch {
-  userId    String
-  branchId  String
-  user      User     @relation(fields: [userId], references: [id])
-  branch    Branch   @relation(fields: [branchId], references: [id])
+  userId   String
+  branchId String
+  user     User   @relation(fields: [userId], references: [id])
+  branch   Branch @relation(fields: [branchId], references: [id])
 
   @@id([userId, branchId])
 }
 
 model Product {
-  id          String   @id @default(uuid())
-  tenantId    String
-  name        String
-  category    String?
-  archived    Boolean  @default(false)
+  id         String   @id @default(uuid())
+  tenantId   String
+  name       String
+  category   String?
+  imagePath  String?  // Private Supabase Storage path: tenant/{tenantId}/products/{id}/{file}
+  archived   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
 
-  tenant      Tenant   @relation(fields: [tenantId], references: [id])
-  variants    Variant[]
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  variants Variant[]
+
+  @@index([tenantId])
 }
 
 model Variant {
-  id          String   @id @default(uuid())
-  productId   String
-  name        String?
-  skuBarcode  String?
-  price       Int
-  cost        Int
-  basis       Int      // 1 (Piece), 1000 (Weight)
-  quantity    Int      @default(0)
-  archived    Boolean  @default(false)
+  id         String  @id @default(uuid())
+  productId  String
+  name       String?
+  skuBarcode String?
+  price      Int
+  cost       Int
+  basis      Int     // 1 (Piece), 1000 (Weight)
+  quantity   Int     @default(0)
+  archived   Boolean @default(false)
 
-  product     Product  @relation(fields: [productId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([productId])
 }
 
 model OutboxEvent {
+  id          String   @id @default(uuid())
+  operationId String   @unique
+  tenantId    String
+  branchId    String?
+  eventType   String
+  payload     Json
+  createdAt   DateTime @default(now())
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id])
+  branch Branch? @relation(fields: [branchId], references: [id])
+
+  @@index([tenantId, createdAt])
+}
+
+model Sale {
+  id          String   @id @default(uuid())
+  tenantId    String
+  branchId    String?
+  operationId String?  @unique
+  localSaleId Int?
+  receipt     String?
+  total       Int
+  cost        Int      @default(0)
+  status      String   @default("COMPLETED")
+  revoked     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id])
+  branch  Branch?      @relation(fields: [branchId], references: [id])
+  items   SaleItem[]
+  tenders Tender[]
+  returns SaleReturn[]
+
+  @@index([tenantId, createdAt])
+}
+
+model SaleItem {
+  id          String  @id @default(uuid())
+  saleId      String
+  productId   String?
+  productName String
+  quantity    Int
+  basis       Int     @default(1)
+  price       Int
+  cost        Int     @default(0)
+  amount      Int
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+}
+
+model Tender {
   id            String   @id @default(uuid())
-  operationId   String   @unique
-  tenantId      String
-  branchId      String?
-  eventType     String
-  payload       Json
+  saleId        String
+  method        String   // CASH, EASYPAISA, JAZZCASH, UDHAAR
+  amount        Int
+  reference     String?
+  reconciled    Boolean  @default(false)
+  customerName  String?
+  customerPhone String?
   createdAt     DateTime @default(now())
 
-  tenant        Tenant   @relation(fields: [tenantId], references: [id])
-  branch        Branch?  @relation(fields: [branchId], references: [id])
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+}
+
+model SaleReturn {
+  id              String   @id @default(uuid())
+  tenantId        String
+  saleId          String
+  returnAttemptId String   @unique
+  reason          String
+  totalRefund     Int
+  ownerApproved   Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  sale   Sale   @relation(fields: [saleId], references: [id])
+
+  @@index([tenantId, createdAt])
+}
+
+model Expense {
+  id        String   @id @default(uuid())
+  tenantId  String
+  branchId  String?
+  category  String
+  amount    Int
+  reference String?
+  actor     String?
+  createdAt DateTime @default(now())
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id])
+  branch Branch? @relation(fields: [branchId], references: [id])
+
+  @@index([tenantId, createdAt])
+}
+
+model Customer {
+  id            String   @id @default(uuid())
+  tenantId      String
+  name          String
+  phone         String?
+  creditLimit   Int      @default(0)
+  balance       Int      @default(0)
+  optInWhatsapp Boolean  @default(true)
+  dueDate       String?
+  createdAt     DateTime @default(now())
+
+  tenant  Tenant         @relation(fields: [tenantId], references: [id])
+  ledgers UdhaarLedger[]
+
+  @@index([tenantId])
+}
+
+model UdhaarLedger {
+  id         String   @id @default(uuid())
+  tenantId   String
+  customerId String
+  amount     Int
+  type       String   // CHARGE, COLLECTION, REFUND
+  reference  String?
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, customerId])
+}
+
+model Supplier {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  phone     String?
+  userId    String?  @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  user            User?             @relation(fields: [userId], references: [id])
+  tenantLinks     TenantSupplier[]
+  purchaseOrders  PurchaseOrder[]
+  invoices        SupplierInvoice[]
+  payments        SupplierPayment[]
+  notifications   Notification[]
+}
+
+model TenantSupplier {
+  id         String   @id @default(uuid())
+  tenantId   String
+  supplierId String
+  status     String   @default("ACTIVE")
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  supplier Supplier @relation(fields: [supplierId], references: [id])
+
+  @@unique([tenantId, supplierId])
+  @@index([tenantId])
+  @@index([supplierId])
+}
+
+model PurchaseOrder {
+  id           String   @id @default(uuid())
+  poNumber     String   @unique
+  tenantId     String
+  branchId     String?
+  supplierId   String
+  status       String   @default("PENDING") // PENDING, ACCEPTED, REJECTED, IN_TRANSIT, DELIVERED
+  totalCost    Int
+  notes        String?
+  trackingNote String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant   Tenant              @relation(fields: [tenantId], references: [id])
+  branch   Branch?             @relation(fields: [branchId], references: [id])
+  supplier Supplier            @relation(fields: [supplierId], references: [id])
+  items    PurchaseOrderItem[]
+  invoices SupplierInvoice[]
+
+  @@index([tenantId])
+  @@index([supplierId])
+}
+
+model PurchaseOrderItem {
+  id              String  @id @default(uuid())
+  purchaseOrderId String
+  productId       String?
+  itemName        String
+  quantity        Int
+  unitCost        Int
+  totalCost       Int
+  receivedQty     Int     @default(0)
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseOrderId])
+}
+
+model SupplierInvoice {
+  id              String   @id @default(uuid())
+  invoiceNo       String   @unique
+  tenantId        String
+  supplierId      String
+  purchaseOrderId String?
+  totalAmount     Int
+  paidAmount      Int      @default(0)
+  status          String   @default("UNPAID") // UNPAID, PARTIAL, PAID
+  dueDate         String?
+  createdAt       DateTime @default(now())
+
+  tenant        Tenant            @relation(fields: [tenantId], references: [id])
+  supplier      Supplier          @relation(fields: [supplierId], references: [id])
+  purchaseOrder PurchaseOrder?    @relation(fields: [purchaseOrderId], references: [id])
+  payments      SupplierPayment[]
+
+  @@index([tenantId])
+  @@index([supplierId])
+}
+
+model SupplierPayment {
+  id         String   @id @default(uuid())
+  tenantId   String
+  supplierId String
+  invoiceId  String?
+  amount     Int
+  method     String   @default("BANK") // CASH, BANK, EASYPAISA, JAZZCASH
+  reference  String?
+  reconciled Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id])
+  supplier Supplier         @relation(fields: [supplierId], references: [id])
+  invoice  SupplierInvoice? @relation(fields: [invoiceId], references: [id])
+
+  @@index([tenantId])
+  @@index([supplierId])
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  tenantId   String?
+  supplierId String?
+  userId     String?
+  title      String
+  message    String
+  read       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  tenant   Tenant?   @relation(fields: [tenantId], references: [id])
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+
+  @@index([tenantId])
+  @@index([supplierId])
+}
+
+model SaasPlan {
+  id           String  @id @default(uuid())
+  code         String  @unique // MONTHLY_RENT, YEARLY, LIFETIME
+  label        String
+  pricePkr     Int
+  billingCycle String  // MONTHLY, YEARLY, LIFETIME
+  maxBranches  Int
+  maxDevices   Int
+  features     Json
+  active       Boolean @default(true)
+}
+
+model RentPayment {
+  id        String   @id @default(uuid())
+  tenantId  String
+  amountPkr Int
+  method    String   @default("EASYPAISA")
+  reference String?
+  period    String
+  status    String   @default("PAID")
+  paidAt    DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  tenantId   String?
+  actorEmail String
+  action     String
+  target     String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, createdAt])
+}
+
+model SupportTicket {
+  id             String   @id @default(uuid())
+  tenantId       String?
+  requesterEmail String
+  subject        String
+  message        String
+  status         String   @default("OPEN") // OPEN, IN_PROGRESS, RESOLVED
+  priority       String   @default("NORMAL") // LOW, NORMAL, HIGH
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+}
+
+model WhatsAppSession {
+  id             String   @id @default(uuid())
+  sessionId      String   @unique // saas_master or tenantId
+  tenantId       String?
+  provider       String   @default("BAILEYS_WORKER") // BAILEYS_WORKER, META_CLOUD_API
+  status         String   @default("DISCONNECTED")
+  connectedPhone String?
+  updatedAt      DateTime @updatedAt
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
+}
+
+model WhatsAppMessageLog {
+  id            String   @id @default(uuid())
+  tenantId      String
+  sessionId     String
+  jobType       String
+  recipient     String
+  messageBody   String
+  provider      String   // META_CLOUD_API | BAILEYS_WORKER | SANDBOX_DISABLED
+  providerMsgId String?
+  dedupeKey     String   @unique
+  consentOptIn  Boolean  @default(true)
+  status        String
+  createdAt     DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, createdAt])
 }

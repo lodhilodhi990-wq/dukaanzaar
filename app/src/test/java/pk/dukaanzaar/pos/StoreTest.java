@@ -11,6 +11,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,6 +21,7 @@ import java.util.Map;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
 public class StoreTest {
     private static final String DB_NAME = "test_dukaanzaar.db";
     private Context context;
@@ -992,5 +994,39 @@ public class StoreTest {
         // Checkout with valid batch succeeds
         long medSaleId = store.save("Medical Pharmacy", medCart, "CHK-MED-VALID-001", null);
         assertTrue(medSaleId > 0);
+    }
+
+    @Test
+    public void testDatabaseMigrationFromV1ToV8PreservesDataAndAddsSyncTables() {
+        String dbName = "migration_v1_v8_test.db";
+        context.deleteDatabase(dbName);
+
+        V1StoreHelper v1Helper = new V1StoreHelper(context, dbName);
+        SQLiteDatabase v1Db = v1Helper.getWritableDatabase();
+        ContentValues prod = new ContentValues();
+        prod.put("name", "Legacy Tea");
+        prod.put("price", 50000);
+        prod.put("cost", 35000);
+        prod.put("qty", 12);
+        prod.put("basis", 1);
+        long prodId = v1Db.insert("products", null, prod);
+        v1Helper.close();
+
+        Store v8Store = new Store(context, dbName, Store.VERSION);
+        SQLiteDatabase v8Db = v8Store.getWritableDatabase();
+
+        try (Cursor c = v8Db.rawQuery("SELECT name, qty FROM products WHERE id=?", new String[]{Long.toString(prodId)})) {
+            assertTrue(c.moveToFirst());
+            assertEquals("Legacy Tea", c.getString(0));
+            assertEquals(12, c.getInt(1));
+        }
+
+        // Verify v8 tables exist
+        try (Cursor c = v8Db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('applied_remote_events','sync_conflicts')", null)) {
+            assertEquals(2, c.getCount());
+        }
+
+        v8Store.close();
+        context.deleteDatabase(dbName);
     }
 }
