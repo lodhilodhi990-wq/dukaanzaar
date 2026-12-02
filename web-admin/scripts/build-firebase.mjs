@@ -47,7 +47,13 @@ if (fs.existsSync(nextStaticDir)) {
 }
 
 if (fs.existsSync(publicDir)) {
-  fs.cpSync(publicDir, outDir, { recursive: true });
+  fs.cpSync(publicDir, outDir, {
+    recursive: true,
+    filter: (src) => {
+      const normalized = src.replace(/\\/g, '/');
+      return !normalized.endsWith('.apk') && !normalized.endsWith('.aab') && !normalized.endsWith('/downloads');
+    }
+  });
 }
 
 console.log(`Firebase Hosting bundle prepared at ${outDir} (${copiedCount} pages copied).`);
