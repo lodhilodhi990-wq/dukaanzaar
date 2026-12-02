@@ -4,9 +4,11 @@
 
 ## Overall Status Classification
 
-- **Codebase, Security, Sync, Portals, Release Artifacts & Automated Verification:** `COMPLETED_AND_VERIFIED` (**44/44** automated tests passing; `next build` & `assembleRelease`/`bundleRelease` successful).
-- **Remote Supabase Migrations, Live WhatsApp Creds, Vercel/Firebase/VPS Hosting Deploy:** `BLOCKED_EXTERNAL_DEPENDENCY` (see [REMAINING_BLOCKERS.md](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/REMAINING_BLOCKERS.md)).
-- **Physical Android Phone & 58/80mm Bluetooth Printer Acceptance:** `PENDING_MANUAL_VERIFICATION` (see [HARDWARE_ACCEPTANCE_REPORT.md](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/HARDWARE_ACCEPTANCE_REPORT.md)).
+- **Local Codebase, Android Build, Signing, Security & Unit/Mocked Verification:** `COMPLETED_AND_VERIFIED` (`30/30` Android Robolectric + `14/14` Web unit/mocked-Prisma tests PASS; `next build` 28 routes exit `0`; `build-firebase.mjs` 14 pages exit `0`; only `app-release.apk` exposed in `web-admin/public/downloads/`).
+- **Real PostgreSQL Integration Suite & Live SaaS APIs (`tests/integration/real-db.test.mjs`):** `IMPLEMENTED_PENDING_LIVE_VERIFICATION` / `BLOCKED_EXTERNAL_CREDENTIALS` (live run failed on `localhost:5432` awaiting Supabase PostgreSQL `DATABASE_URL` + migrations).
+- **Firebase Console Fingerprints, Live WhatsApp Creds, Vercel/Firebase/VPS Hosting & GitHub Push:** `BLOCKED_EXTERNAL_CREDENTIALS` / `BLOCKED_AUTHORIZATION` (see [REMAINING_BLOCKERS.md](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/REMAINING_BLOCKERS.md)).
+- **Physical Android Phone & 58/80mm Bluetooth Printer Acceptance:** `PENDING_MANUAL_VERIFICATION` (`adb devices` reports `0` devices attached; see [HARDWARE_ACCEPTANCE_REPORT.md](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/HARDWARE_ACCEPTANCE_REPORT.md)).
+- **Optional Hosted MCP (`/api/mcp`, `/docs`):** `OPTIONAL_DISABLED` (requires explicit owner authorization; excluded from core POS launch path).
 
 ## Delivered Components & Handover Index
 

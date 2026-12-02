@@ -7,7 +7,7 @@
   - SSR Public Bill: `/bill/[id]`
   - Portals: `/merchant`, `/supplier`, `/admin`, `/saas`
   - Dynamic API Routes: `/api/health`, `/api/tenant`, `/api/sync/push`, `/api/sync/pull`, `/api/media/upload`, `/api/media/download`, `/api/merchant/overview`, `/api/merchant/actions`, `/api/supplier/portal`, `/api/admin/saas`, `/api/whatsapp/scheduler`, `/api/whatsapp/webhook`, `/api/ai/parse`
-- **Firebase Hosting Bundle:** `scripts/build-firebase.mjs` prepared `web-admin/firebase-public` (14 static HTML pages + `_next/static` + `public/downloads/`).
+- **Firebase Hosting Bundle:** `scripts/build-firebase.mjs` prepared `web-admin/firebase-public` (14 static HTML pages + `_next/static` + public `downloads/app-release.apk` only; `app-release.aab` and `app-debug.apk` moved to `release-artifacts/`).
 - **Routing Fixes:** Updated [next.config.mjs](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/web-admin/next.config.mjs) so `/merchant`, `/supplier`, `/admin`, and `/saas` are accessible on Vercel/Node runtimes (only redirected if `DISABLE_PORTALS_ON_VERCEL=true`), and added HTTP security headers.
 
 ## 2. Target Production Topology
@@ -32,5 +32,6 @@
 
 ## 4. Live Deployment Status
 
-- **Local Build & Bundle:** VERIFIED PASS.
-- **External Live Deployment (Vercel / Firebase / Supabase / VPS):** PENDING EXTERNAL AUTHORIZATION & CREDENTIALS (requires `git push` authorization, live Supabase `postgres` password, Firebase CLI auth, and VPS/Meta credentials).
+- **Local Build & Firebase Bundle:** `COMPLETED_AND_VERIFIED` (`next build` exit `0`, 28 routes; `build-firebase.mjs` exit `0`).
+- **GitHub Push / Vercel / Firebase Live Deploy:** `BLOCKED_AUTHORIZATION` (`git ls-remote origin` timed out awaiting Windows credential helper; `gh`, `vercel`, `firebase`, and `supabase` CLIs are not installed/authenticated on this workstation).
+- **Supabase Live DB & WhatsApp Provider:** `BLOCKED_EXTERNAL_CREDENTIALS` (`web-admin/.env` `DATABASE_URL` targets `localhost:5432`, PostgreSQL is not running locally, Supabase Storage HTTPS timed out, and `WHATSAPP_*` env vars are unset).

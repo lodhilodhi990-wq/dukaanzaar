@@ -10,4 +10,8 @@
 - **`web-admin/tests/worker-logic.test.mjs`:** `3/3` PASS (worker session sanitization, timing-safe secret check, Roman Urdu quick-entry parser).
 - **`web-admin/tests/e2e-acceptance.test.mjs`:** `1/1` PASS (complete 20-step multi-tenant E2E scenario: offline sale sync, receipt token verification, duplicate retry prevention, PO create → supplier accept → goods receipt → duplicate receive `409` block, return financial adjustment, cross-tenant rejection, and `/api/ai/parse` confirmation enforcement).
 
-**Grand Total Executed:** `44` automated tests (`30` Android + `14` Node.js/API/E2E) — **`44/44` PASSED** (route/E2E tests mock Prisma DB layer in-process because live remote Supabase `DATABASE_URL` is pending).
+**Unit & Mocked Web Total Executed:** `44` tests (`30` Android + `14` Node.js mocked-Prisma/unit/E2E) — **`44/44` PASSED** (`COMPLETED_AND_VERIFIED` as unit/mocked verification; route tests mock Prisma in-process).
+
+## 3. Real PostgreSQL Integration Suite (`npm run test:integration` -> `web-admin/tests/integration/real-db.test.mjs`)
+- **Scope:** Zero-mock real Prisma test covering Super Admin onboarding/rent/status, Merchant subscription limits (`maxBranches`), product creation, atomic inventory deduction on `CREATE_SALE`, concurrent stock depletion (`Promise.all` -> `[200, 409]`), expenses, Udhaar collection, supplier PO lifecycle, duplicate `RECEIVE_PO` `409` block, payment & tender reconciliation, duplicate `/api/sync/push` prevention, HMAC receipt revocation via [publicBill.js](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/web-admin/src/lib/publicBill.js), private media path traversal/cross-tenant `403`, and Tenant A vs Tenant B isolation.
+- **Execution Status:** `BLOCKED_EXTERNAL_CREDENTIALS` (`0/1` PASS — failed at `prisma.$queryRaw` with `Can't reach database server at localhost:5432` because remote Supabase/staging PostgreSQL `DATABASE_URL` is not configured).

@@ -409,6 +409,41 @@ export default async function handler(req, res) {
         const total = Number(data.total || 0);
         const method = String(data.method || 'CASH');
         const opId = `WEB-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+        const items = Array.isArray(data.items) ? data.items : [];
+
+        for (const item of items) {
+          const qty = Math.max(0, Number(item.quantity || 1));
+          if (qty <= 0) continue;
+          if (item.variantId) {
+            const deducted = await tx.variant.updateMany({
+              where: { id: String(item.variantId), product: { tenantId }, quantity: { gte: qty } },
+              data: { quantity: { decrement: qty } }
+            });
+            if (deducted.count === 0) {
+              throw Object.assign(
+                new Error(`Insufficient stock for ${item.productName || 'item'}`),
+                { statusCode: 409 }
+              );
+            }
+          } else if (item.productId) {
+            const firstVariant = await tx.variant.findFirst({
+              where: { productId: String(item.productId), product: { tenantId }, archived: false }
+            });
+            if (firstVariant) {
+              const deducted = await tx.variant.updateMany({
+                where: { id: firstVariant.id, quantity: { gte: qty } },
+                data: { quantity: { decrement: qty } }
+              });
+              if (deducted.count === 0) {
+                throw Object.assign(
+                  new Error(`Insufficient stock for ${item.productName || 'item'}`),
+                  { statusCode: 409 }
+                );
+              }
+            }
+          }
+        }
+
         return tx.sale.create({
           data: {
             tenantId,
@@ -417,7 +452,7 @@ export default async function handler(req, res) {
             total,
             cost: Number(data.cost || 0),
             items: {
-              create: (Array.isArray(data.items) ? data.items : []).map((i) => ({
+              create: items.map((i) => ({
                 productId: i.productId || null,
                 productName: String(i.productName || 'Item'),
                 quantity: Number(i.quantity || 1),

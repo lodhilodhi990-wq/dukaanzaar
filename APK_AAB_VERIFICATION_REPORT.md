@@ -8,9 +8,11 @@
 
 | Artifact | Path | Exact Size | SHA-256 Checksum |
 |---|---|---|---|
-| **Release APK** | `web-admin/public/downloads/app-release.apk` | `1,912,606 bytes` | `B414747592EDB99EC2303F0A3492742EA612E40B72CDB51995CA325CC3DBE001` |
-| **Play Store AAB** | `web-admin/public/downloads/app-release.aab` | `1,882,262 bytes` | `EF0A2358200D98CF1B1E2E4E509299A8E36E0338DA2DA2250511F427304C76C3` |
-| **Debug APK** | `web-admin/public/downloads/app-debug.apk` | `2,493,458 bytes` | `A2A502F5BBD47FB50ECB461A103673917429367042B04EA7E7814068225503A6` |
+| **Release APK (Public)** | `web-admin/public/downloads/app-release.apk` | `1,912,606 bytes` | `B414747592EDB99EC2303F0A3492742EA612E40B72CDB51995CA325CC3DBE001` |
+| **Play Store AAB (Private)** | `release-artifacts/app-release.aab` | `1,882,262 bytes` | `EF0A2358200D98CF1B1E2E4E509299A8E36E0338DA2DA2250511F427304C76C3` |
+| **Debug APK (Private)** | `release-artifacts/app-debug.apk` | `2,493,458 bytes` | `A2A502F5BBD47FB50ECB461A103673917429367042B04EA7E7814068225503A6` |
+
+> **Security Exposure Fix:** Moved `app-release.aab` and `app-debug.apk` from `web-admin/public/downloads/` to `release-artifacts/` so only the signed `app-release.apk` is publicly downloadable from `/downloads/app-release.apk`.
 
 ## 2. Package & Signature Verification
 

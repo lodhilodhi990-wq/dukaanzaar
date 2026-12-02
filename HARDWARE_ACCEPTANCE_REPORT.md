@@ -1,6 +1,6 @@
 # Hardware Acceptance Report — DukaanZaar POS v2.7.0
 
-**Verification Environment:** Windows build workstation (no physical Android smartphone or Bluetooth thermal printer attached).
+**Verification Environment:** Windows build workstation (`adb devices` confirmed `0` physical Android smartphones or Bluetooth thermal printers attached).
 
 | Test Item | Status | Notes / Verification Path |
 |---|---|---|
