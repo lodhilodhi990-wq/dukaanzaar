@@ -1,7 +1,10 @@
 [build]
   base = "web-admin"
-  command = "npm run build"
+  command = "npx prisma generate && node scripts/cloud-migrate-if-configured.mjs && npx next build"
   publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "20"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"
