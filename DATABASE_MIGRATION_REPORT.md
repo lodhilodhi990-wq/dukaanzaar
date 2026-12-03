@@ -30,4 +30,8 @@
 
 ## 5. Remote Execution Status
 
-- **Blocked / Pending Authorization:** `web-admin/.env` currently points `DATABASE_URL` to `localhost:5432` (`dukaanzaar_sandbox`). Executing `npx prisma migrate deploy` and `node prisma/init-prod.js` against remote Supabase project `hvunwxasinqntbmxlbmy` requires the production `DATABASE_URL` password/connection string and explicit deployment authorization.
+- **Live Supabase Execution (`hvunwxasinqntbmxlbmy` / `aws-1-ap-southeast-1.pooler.supabase.com:5432`):** `COMPLETED_AND_VERIFIED`
+  - `npx prisma validate`: valid (`EXIT=0`).
+  - `npx prisma migrate deploy`: applied all 3 migrations (`20261128000000_init`, `20261202000000_production_complete`, `20261202000001_rls_and_private_storage`), `28` public tables (`27` app tables + `_prisma_migrations`) created (`EXIT=0`).
+  - `npm run db:init` (`node prisma/init-prod.js`): initialized `MONTHLY_RENT`, `YEARLY`, and `LIFETIME` `SaasPlan` rows with zero demo data (`EXISTING_TENANTS_COUNT: 0`).
+  - Verified `18` PostgreSQL RLS `tenant_isolation_policy` policies (`pg_policies`) and private `tenant-media` Storage bucket (`public: false`, `file_size_limit: 5242880`).

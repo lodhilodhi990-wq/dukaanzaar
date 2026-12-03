@@ -90,7 +90,7 @@ test('Real PostgreSQL Integration Suite (No Mocks): Super Admin, Merchant, Suppl
         await prisma.outboxEvent.deleteMany({ where: { tenantId: { in: cleanupIds } } });
         await prisma.variant.deleteMany({ where: { product: { tenantId: { in: cleanupIds } } } });
         await prisma.product.deleteMany({ where: { tenantId: { in: cleanupIds } } });
-        await prisma.userBranchAccess.deleteMany({ where: { branch: { tenantId: { in: cleanupIds } } } });
+        await prisma.userBranch.deleteMany({ where: { branch: { tenantId: { in: cleanupIds } } } });
         await prisma.user.deleteMany({ where: { tenantId: { in: cleanupIds } } });
         await prisma.branch.deleteMany({ where: { tenantId: { in: cleanupIds } } });
         await prisma.tenant.deleteMany({ where: { id: { in: cleanupIds } } });
@@ -322,9 +322,13 @@ test('Real PostgreSQL Integration Suite (No Mocks): Super Admin, Merchant, Suppl
   const billToken = billUrl.searchParams.get('token');
 
   const pushDup = mockRes();
-  await syncPushHandler({ method: 'POST', headers: { authorization: `Bearer ${tokenA}`, 'x-operation-id': opId, 'x-event-type': 'SALE' }, body: { ...syncBody, public_bill_url: push1.body.public_bill_url, server_sale_id: syncedSaleId } }, pushDup);
+  await syncPushHandler({ method: 'POST', headers: { authorization: `Bearer ${tokenA}`, 'x-operation-id': opId, 'x-event-type': 'SALE' }, body: { ...syncBody } }, pushDup);
   assert.equal(pushDup.statusCode, 200);
   assert.equal(pushDup.body.message, 'Already processed');
+
+  const pushConflict = mockRes();
+  await syncPushHandler({ method: 'POST', headers: { authorization: `Bearer ${tokenA}`, 'x-operation-id': opId, 'x-event-type': 'SALE' }, body: { ...syncBody, total: 99999 } }, pushConflict);
+  assert.equal(pushConflict.statusCode, 409);
 
   const billOk = await getBillProps(syncedSaleId, billToken);
   assert.ok(billOk.props.bill);

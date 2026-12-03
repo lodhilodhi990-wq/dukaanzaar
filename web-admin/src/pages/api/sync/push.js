@@ -4,6 +4,19 @@ import { generateServerSignedToken } from '../../../lib/receiptToken.js';
 
 const PUBLIC_ORIGIN = process.env.PUBLIC_ORIGIN || 'http://localhost:3000';
 
+function canonicalPayloadJson(value, isRoot = true) {
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => canonicalPayloadJson(v, false)).join(',')}]`;
+  }
+  if (value && typeof value === 'object') {
+    const keys = Object.keys(value)
+      .filter((k) => !(isRoot && (k === 'public_bill_url' || k === 'server_sale_id')))
+      .sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalPayloadJson(value[k], false)}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
 async function authenticateSyncRequest(req, res) {
   const headerTenantId = req.headers['x-tenant-id'];
   const syncSecretHeader = req.headers['x-sync-secret'];
@@ -88,7 +101,7 @@ export default async function handler(req, res) {
         if (existingEvent.tenantId !== tenantId) {
           return { conflict: true, status: 403, message: 'Cross-tenant operationId conflict.' };
         }
-        if (JSON.stringify(existingEvent.payload) !== JSON.stringify(payload)) {
+        if (canonicalPayloadJson(existingEvent.payload) !== canonicalPayloadJson(payload)) {
           return { conflict: true, status: 409, message: 'Conflict: Changed payload under the same operation ID.' };
         }
         return {
