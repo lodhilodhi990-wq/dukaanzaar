@@ -43,7 +43,7 @@ public class SyncWorkerTest {
         assertEquals("http://10.0.2.2:3000/api/sync", SyncWorker.normalizeBaseSyncUrl(null));
         assertEquals("http://10.0.2.2:3000/api/sync", SyncWorker.normalizeBaseSyncUrl("http://10.0.2.2:3000/api/sync/push"));
         assertEquals("http://10.0.2.2:3000/api/sync", SyncWorker.normalizeBaseSyncUrl("http://10.0.2.2:3000/api/sync/push/"));
-        assertEquals("https://dukaanzaar.vercel.app/api/sync", SyncWorker.normalizeBaseSyncUrl("https://dukaanzaar.vercel.app/api/sync/pull"));
+        assertEquals("https://dukaanzaar.netlify.app/api/sync", SyncWorker.normalizeBaseSyncUrl("https://dukaanzaar.netlify.app/api/sync/pull"));
         assertEquals("https://api.dukaanzaar.pk/api/sync", SyncWorker.normalizeBaseSyncUrl("https://api.dukaanzaar.pk/api/sync/"));
     }
 

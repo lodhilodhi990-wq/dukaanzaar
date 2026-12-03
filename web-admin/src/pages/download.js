@@ -20,8 +20,8 @@ export default function DownloadPage() {
               <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>Application ID:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee' }}>pk.dukaanzaar.pos</td></tr>
               <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>Version:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee' }}>2.7.0 (VersionCode 3)</td></tr>
               <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>Min Android:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee' }}>Android 7.0 (API 24+)</td></tr>
-              <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>Artifact Size:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee' }}>1.91 MB (1,912,606 bytes)</td></tr>
-              <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>SHA-256 Checksum:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontFamily: 'monospace', fontSize: '0.78rem', wordBreak: 'break-all' }}>B414747592EDB99EC2303F0A3492742EA612E40B72CDB51995CA325CC3DBE001</td></tr>
+              <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>Artifact Size:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee' }}>1.91 MB (1,912,573 bytes)</td></tr>
+              <tr><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontWeight: 'bold' }}>SHA-256 Checksum:</td><td style={{ padding: '8px 0', borderBottom: '1px solid #eee', fontFamily: 'monospace', fontSize: '0.78rem', wordBreak: 'break-all' }}>031F9C524A5B685B697F79B2915CEEB4240F7E5F94296EC18BAE4A97B920B273</td></tr>
             </tbody>
           </table>
 
