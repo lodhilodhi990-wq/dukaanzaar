@@ -159,15 +159,15 @@ export async function requireApiAuth(req, res, { allowedRoles = [] } = {}) {
     Boolean(claims.email_verified) && SUPER_ADMIN_EMAILS.has(email);
 
   let dbUser = null;
-  try {
-    dbUser = await prisma.user.findFirst({
-      where: {
-        OR: [{ id: claims.sub }, ...(email ? [{ email }] : [])]
-      },
-      include: { tenant: true, supplier: true }
-    });
-  } catch (err) {
-    if (!isVerifiedSuperAdmin) {
+  if (!isVerifiedSuperAdmin) {
+    try {
+      dbUser = await prisma.user.findFirst({
+        where: {
+          OR: [{ id: claims.sub }, ...(email ? [{ email }] : [])]
+        },
+        include: { tenant: true, supplier: true }
+      });
+    } catch (err) {
       res.status(503).json({ error: 'Database unavailable while verifying user permissions.' });
       return null;
     }

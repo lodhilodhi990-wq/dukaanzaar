@@ -18,7 +18,22 @@ export async function apiFetch(url, options = {}) {
       ...(options.headers || {}),
       Authorization: `Bearer ${token}`
     };
-    return fetch(url, { ...options, headers });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 20000) : null;
+    try {
+      return await fetch(url, {
+        ...options,
+        headers,
+        ...(controller ? { signal: controller.signal } : {})
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw new Error('Server request timed out (20s). Please click Refresh to try again.');
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   };
 
   let res = await doFetch(false);

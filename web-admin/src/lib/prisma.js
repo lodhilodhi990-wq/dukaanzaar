@@ -18,12 +18,15 @@ if (process.env.NODE_ENV !== 'production') {
  * (`app.current_tenant_id`) set to the authenticated tenantId.
  */
 export async function withTenantContext(tenantId, fn) {
-  return prisma.$transaction(async (tx) => {
-    if (tenantId) {
-      await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${String(tenantId)}, true)`;
-    }
-    return fn(tx);
-  });
+  return prisma.$transaction(
+    async (tx) => {
+      if (tenantId) {
+        await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${String(tenantId)}, true)`;
+      }
+      return fn(tx);
+    },
+    { maxWait: 10000, timeout: 15000 }
+  );
 }
 
 export function handleApiError(res, err, fallbackMessage = 'Internal server error') {

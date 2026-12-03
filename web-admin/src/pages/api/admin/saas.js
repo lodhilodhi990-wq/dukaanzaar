@@ -13,28 +13,61 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
-      const [tenants, plans, rentPayments, auditLogs, supportTickets, whatsappSessions] = await Promise.all([
-        prisma.tenant.findMany({
-          where: { id: { not: 'SUPPLIER-POOL' } },
-          include: {
-            _count: { select: { branches: true, users: true, sales: true } }
-          },
-          orderBy: { createdAt: 'desc' }
-        }),
-        prisma.saasPlan.findMany({ orderBy: { pricePkr: 'asc' } }),
-        prisma.rentPayment.findMany({
-          include: { tenant: { select: { id: true, name: true } } },
-          orderBy: { paidAt: 'desc' },
-          take: 100
-        }),
-        prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }),
-        prisma.supportTicket.findMany({
-          include: { tenant: { select: { id: true, name: true } } },
-          orderBy: { createdAt: 'desc' },
-          take: 50
-        }),
-        prisma.whatsAppSession.findMany({ orderBy: { updatedAt: 'desc' } })
-      ]);
+      const [snapshot] = await prisma.$queryRaw`
+        SELECT
+          COALESCE((
+            SELECT json_agg(row_to_json(t_row)) FROM (
+              SELECT t.*, json_build_object(
+                'branches', (SELECT COUNT(*)::int FROM "Branch" b WHERE b."tenantId" = t.id),
+                'users', (SELECT COUNT(*)::int FROM "User" u WHERE u."tenantId" = t.id),
+                'sales', (SELECT COUNT(*)::int FROM "Sale" s WHERE s."tenantId" = t.id)
+              ) AS "_count"
+              FROM "Tenant" t
+              WHERE t.id <> 'SUPPLIER-POOL'
+              ORDER BY t."createdAt" DESC
+            ) t_row
+          ), '[]'::json) AS tenants,
+          COALESCE((
+            SELECT json_agg(row_to_json(p_row)) FROM (
+              SELECT * FROM "SaasPlan" ORDER BY "pricePkr" ASC
+            ) p_row
+          ), '[]'::json) AS plans,
+          COALESCE((
+            SELECT json_agg(row_to_json(r_row)) FROM (
+              SELECT rp.*, CASE WHEN t.id IS NOT NULL THEN json_build_object('id', t.id, 'name', t.name) ELSE NULL END AS tenant
+              FROM "RentPayment" rp
+              LEFT JOIN "Tenant" t ON t.id = rp."tenantId"
+              ORDER BY rp."paidAt" DESC
+              LIMIT 100
+            ) r_row
+          ), '[]'::json) AS "rentPayments",
+          COALESCE((
+            SELECT json_agg(row_to_json(a_row)) FROM (
+              SELECT * FROM "AuditLog" ORDER BY "createdAt" DESC LIMIT 100
+            ) a_row
+          ), '[]'::json) AS "auditLogs",
+          COALESCE((
+            SELECT json_agg(row_to_json(tk_row)) FROM (
+              SELECT st.*, CASE WHEN t.id IS NOT NULL THEN json_build_object('id', t.id, 'name', t.name) ELSE NULL END AS tenant
+              FROM "SupportTicket" st
+              LEFT JOIN "Tenant" t ON t.id = st."tenantId"
+              ORDER BY st."createdAt" DESC
+              LIMIT 50
+            ) tk_row
+          ), '[]'::json) AS "supportTickets",
+          COALESCE((
+            SELECT json_agg(row_to_json(ws_row)) FROM (
+              SELECT * FROM "WhatsAppSession" ORDER BY "updatedAt" DESC
+            ) ws_row
+          ), '[]'::json) AS "whatsappSessions"
+      `;
+
+      const tenants = Array.isArray(snapshot?.tenants) ? snapshot.tenants : [];
+      const plans = Array.isArray(snapshot?.plans) ? snapshot.plans : [];
+      const rentPayments = Array.isArray(snapshot?.rentPayments) ? snapshot.rentPayments : [];
+      const auditLogs = Array.isArray(snapshot?.auditLogs) ? snapshot.auditLogs : [];
+      const supportTickets = Array.isArray(snapshot?.supportTickets) ? snapshot.supportTickets : [];
+      const whatsappSessions = Array.isArray(snapshot?.whatsappSessions) ? snapshot.whatsappSessions : [];
 
       const now = new Date();
       const revenueCollectedPkr = rentPayments
@@ -134,7 +167,7 @@ export default async function handler(req, res) {
             }
           });
           return tenant;
-        });
+        }, { maxWait: 10000, timeout: 15000 });
 
         return res.status(200).json({ ok: true, tenant: created });
       }
@@ -166,7 +199,7 @@ export default async function handler(req, res) {
             }
           });
           return t;
-        });
+        }, { maxWait: 10000, timeout: 15000 });
         return res.status(200).json({ ok: true, tenant: updated });
       }
 
@@ -210,7 +243,7 @@ export default async function handler(req, res) {
             }
           });
           return p;
-        });
+        }, { maxWait: 10000, timeout: 15000 });
         return res.status(200).json({ ok: true, payment });
       }
 

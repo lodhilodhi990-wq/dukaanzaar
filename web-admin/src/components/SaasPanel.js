@@ -216,6 +216,8 @@ function SaasDashboard({ user, signOutUser }) {
       <Head>
         <title>DukaanZaar Super Admin SaaS Panel</title>
         <meta name="robots" content="noindex,nofollow" />
+        <link rel="preconnect" href="https://dukaanzaar.netlify.app" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://dukaanzaar.netlify.app" />
       </Head>
       {/* Sidebar */}
       <aside style={{ width: '250px', background: '#0b192c', color: '#e2e8f0', padding: '18px 14px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', flexShrink: 0 }}>
