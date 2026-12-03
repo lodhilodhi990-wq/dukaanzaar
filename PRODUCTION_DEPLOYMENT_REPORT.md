@@ -12,9 +12,11 @@
 
 ## 2. Target Production Topology
 
-1. **Dynamic Next.js App + API Routes (Vercel / Node.js Runtime):**
+1. **Dynamic Next.js App + API Routes (Render / Netlify / Vercel / Node.js Runtime):**
    - Root Directory: `web-admin`
    - Build Command: `npm run build` (`prisma generate && next build`)
+   - Render Blueprint: [render.yaml](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/render.yaml) (`plan: free`, `startCommand: npx next start -p $PORT -H 0.0.0.0`, `healthCheckPath: /`)
+   - Netlify Config: [netlify.toml](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/netlify.toml) (`base = "web-admin"`, `@netlify/plugin-nextjs`)
    - Required Environment Variables: `DATABASE_URL`, `NEXT_PUBLIC_FIREBASE_*`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RECEIPT_TOKEN_SECRET`, `PUBLIC_ORIGIN`, `SYNC_API_SECRET`, plus either `WHATSAPP_API_TOKEN` + `WHATSAPP_PHONE_NUMBER_ID` + `WHATSAPP_WEBHOOK_VERIFY_TOKEN` + `WHATSAPP_APP_SECRET` (Meta Cloud API) or `WHATSAPP_WORKER_URL` + `WHATSAPP_WORKER_SECRET` (Baileys Worker).
 2. **Firebase Hosting & Firestore Rules (`web-admin/firebase.json`, `web-admin/firestore.rules`):**
    - Deploy static bundle & Firestore rules via `firebase deploy --only hosting,firestore:rules`.
