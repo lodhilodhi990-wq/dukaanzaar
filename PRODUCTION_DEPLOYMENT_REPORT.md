@@ -34,6 +34,6 @@
 
 ## 4. Live Deployment Status
 
-- **Local Build & Firebase Bundle:** `COMPLETED_AND_VERIFIED` (`next build` exit `0`, 28 routes; `build-firebase.mjs` exit `0`).
-- **GitHub Push / Vercel / Firebase Live Deploy:** `BLOCKED_AUTHORIZATION` (`git ls-remote origin` timed out awaiting Windows credential helper; `gh`, `vercel`, `firebase`, and `supabase` CLIs are not installed/authenticated on this workstation).
-- **Supabase Live DB & WhatsApp Provider:** `BLOCKED_EXTERNAL_CREDENTIALS` (`web-admin/.env` `DATABASE_URL` targets `localhost:5432`, PostgreSQL is not running locally, Supabase Storage HTTPS timed out, and `WHATSAPP_*` env vars are unset).
+- **Live Web, Portals, APIs & APK (`https://dukaanzaar.netlify.app`):** `COMPLETED_AND_VERIFIED` (Netlify deploy `6b100d5be285a8dc6516d907`, commit `76f89be`, public access enabled; `/`, `/download`, `/merchant`, `/supplier`, `/admin`, `/saas`, and `/downloads/app-release.apk` (`1,912,606` bytes) return `HTTP 200`; `/api/health` returns `HTTP 200` `"status":"healthy"`, `"database":"connected"`, `"storage":"configured"`; unauthenticated `/api/admin/saas` and `/api/merchant/overview` return `HTTP 401`; private `/downloads/app-release.aab` and `app-debug.apk` return `HTTP 404`).
+- **Live Supabase DB & RLS (`hvunwxasinqntbmxlbmy`):** `COMPLETED_AND_VERIFIED` (3 migrations applied, `db:init` succeeded, `18` RLS policies + `tenant-media` private bucket verified, real-DB test suite `1/1 PASS`).
+- **Firebase Hosting / WhatsApp Provider Creds:** `BLOCKED_EXTERNAL_CREDENTIALS` (`WHATSAPP_*` env vars unset -> `"whatsapp":"unconfigured"`; Firebase Console needs `dukaanzaar.netlify.app` authorized domain + Android release SHA-1/SHA-256).

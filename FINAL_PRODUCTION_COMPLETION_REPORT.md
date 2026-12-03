@@ -5,8 +5,8 @@
 ## Overall Status Classification
 
 - **Local Codebase, Android Build, Signing, Security & Automated Verification:** `COMPLETED_AND_VERIFIED` (**`45/45`** tests PASS: `30/30` Android Robolectric + `14/14` Web unit/mocked + `1/1` live zero-mock Supabase PostgreSQL integration test; `next build` exit `0`; only `app-release.apk` in `web-admin/public/downloads/`).
-- **Live Supabase PostgreSQL (`hvunwxasinqntbmxlbmy`), RLS, Private Storage & GitHub Push:** `COMPLETED_AND_VERIFIED` (all 3 Prisma migrations applied, `db:init` executed with `0` demo tenants, `18` RLS policies & `tenant-media` private bucket verified, `main` pushed to GitHub).
-- **Netlify Live Site Publish / Firebase Console SHA Registration / Live WhatsApp Creds:** `BLOCKED_AUTHORIZATION` / `BLOCKED_EXTERNAL_CREDENTIALS` (finish Netlify **Start building** + **Make it public** on `dukaanzaar.netlify.app` with live env vars, add SHA-1/SHA-256 in Firebase Console, and set Meta/Baileys WhatsApp creds; see [REMAINING_BLOCKERS.md](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/REMAINING_BLOCKERS.md)).
+- **Live Hosting (`https://dukaanzaar.netlify.app`), Live Supabase (`hvunwxasinqntbmxlbmy`), RLS & GitHub Push:** `COMPLETED_AND_VERIFIED` (Netlify deploy `6b100d5be285a8dc6516d907` live `HTTP 200`, `/api/health` `database: connected`, 3 migrations + `db:init` + `18` RLS policies + `tenant-media` private bucket verified, `main` pushed).
+- **Firebase Console Domain / SHA Registration & Live WhatsApp Creds:** `BLOCKED_EXTERNAL_CREDENTIALS` (add `dukaanzaar.netlify.app` to Firebase Auth Authorized Domains + Android SHA-1/SHA-256 in Firebase Console, and set Meta/Baileys WhatsApp creds; see [REMAINING_BLOCKERS.md](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/REMAINING_BLOCKERS.md)).
 - **Physical Android Phone & 58/80mm Bluetooth Printer Acceptance:** `PENDING_MANUAL_VERIFICATION` (`adb devices` reports `0` devices attached; see [HARDWARE_ACCEPTANCE_REPORT.md](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/HARDWARE_ACCEPTANCE_REPORT.md)).
 - **Optional Hosted MCP (`/api/mcp`, `/docs`):** `OPTIONAL_DISABLED` (requires explicit owner authorization; excluded from core POS launch path).
 
