@@ -24,3 +24,5 @@ web-admin/prisma/*.db
 web-admin/backups/
 .vscode/
 whatsapp-worker/wa_auth_sessions/
+# Local Netlify folder
+.netlify
