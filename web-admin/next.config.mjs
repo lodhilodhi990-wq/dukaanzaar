@@ -19,9 +19,7 @@ const nextConfig = {
         { source: '/merchant', destination: '/', permanent: false },
         { source: '/merchant/:path*', destination: '/', permanent: false },
         { source: '/supplier', destination: '/', permanent: false },
-        { source: '/supplier/:path*', destination: '/', permanent: false },
-        { source: '/admin', destination: '/', permanent: false },
-        { source: '/saas', destination: '/', permanent: false }
+        { source: '/supplier/:path*', destination: '/', permanent: false }
       ];
     }
     return [];

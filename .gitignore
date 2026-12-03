@@ -18,6 +18,7 @@ whatsapp-worker/node_modules/
 web-admin/node_modules/
 web-admin/.next/
 web-admin/firebase-public/
+web-admin/.firebase-saas-build/
 web-admin/.env
 web-admin/.env.local
 web-admin/prisma/*.db

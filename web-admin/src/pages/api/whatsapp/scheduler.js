@@ -1,5 +1,6 @@
 import { prisma, handleApiError } from '../../../lib/prisma.js';
 import { requireApiAuth, safeEqual } from '../../../lib/auth.js';
+import { applyAdminCors } from '../../../lib/cors.js';
 
 const RATE_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 const MAX_MSGS_PER_TENANT_PER_HOUR = 60;
@@ -90,6 +91,8 @@ async function dispatchViaBaileysWorker(sessionId, recipientDigits, messageBody)
 }
 
 export default async function handler(req, res) {
+  if (applyAdminCors(req, res)) return;
+
   const workerSecret = req.headers['x-worker-secret'];
   const isInternalScheduler =
     process.env.WHATSAPP_WORKER_SECRET &&

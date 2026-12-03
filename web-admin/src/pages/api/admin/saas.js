@@ -1,10 +1,13 @@
 import crypto from 'crypto';
 import { prisma, handleApiError } from '../../../lib/prisma.js';
 import { requireApiAuth } from '../../../lib/auth.js';
+import { applyAdminCors } from '../../../lib/cors.js';
 
 const BUSINESS_MODES = ['TECH', 'GENERAL', 'MEDICAL', 'GARMENTS', 'BAKERY', 'RESTAURANT', 'CUSTOM'];
 
 export default async function handler(req, res) {
+  if (applyAdminCors(req, res)) return;
+
   const authCtx = await requireApiAuth(req, res, { allowedRoles: ['SUPER_ADMIN'] });
   if (!authCtx) return;
 

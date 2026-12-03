@@ -1,9 +1,35 @@
 import { useState, useEffect, useCallback } from 'react';
-import Link from 'next/link';
+import Head from 'next/head';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { apiFetch } from '../lib/apiClient';
 import AuthGate from './AuthGate';
+
+function getSaasApiOrigin() {
+  if (process.env.NEXT_PUBLIC_SAAS_API_ORIGIN) {
+    return process.env.NEXT_PUBLIC_SAAS_API_ORIGIN.replace(/\/+$/, '');
+  }
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname || '';
+    if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
+      return 'https://dukaanzaar.netlify.app';
+    }
+  }
+  return '';
+}
+
+function getPublicPortalOrigin() {
+  if (process.env.NEXT_PUBLIC_PORTAL_ORIGIN) {
+    return process.env.NEXT_PUBLIC_PORTAL_ORIGIN.replace(/\/+$/, '');
+  }
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname || '';
+    if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
+      return 'https://dukaanzaar.netlify.app';
+    }
+  }
+  return '';
+}
 
 const BUSINESS_MODES = [
   { code: 'TECH', name: 'Tech & Mobile Accessories', desc: 'Cables, chargers, warranty, IMEI/serial, Type-C variants' },
@@ -78,7 +104,7 @@ function SaasDashboard({ user, signOutUser }) {
     setLoading(true);
     setError('');
     try {
-      const res = await apiFetch('/api/admin/saas');
+      const res = await apiFetch(`${getSaasApiOrigin()}/api/admin/saas`);
       setData(res);
       const map = {};
       for (const p of res.plans || []) {
@@ -100,7 +126,7 @@ function SaasDashboard({ user, signOutUser }) {
     setError('');
     setBanner('');
     try {
-      await apiFetch('/api/admin/saas', {
+      await apiFetch(`${getSaasApiOrigin()}/api/admin/saas`, {
         method: 'POST',
         body: JSON.stringify({ action, data: payload })
       });
@@ -156,7 +182,7 @@ function SaasDashboard({ user, signOutUser }) {
     setError('');
     setBanner('');
     try {
-      const resp = await apiFetch('/api/whatsapp/scheduler', {
+      const resp = await apiFetch(`${getSaasApiOrigin()}/api/whatsapp/scheduler`, {
         method: 'POST',
         body: JSON.stringify({
           jobType: 'SAAS_RENT_REMINDER',
@@ -183,8 +209,14 @@ function SaasDashboard({ user, signOutUser }) {
     return true;
   });
 
+  const portalOrigin = getPublicPortalOrigin() || 'https://dukaanzaar.netlify.app';
+
   return (
     <div style={{ display: 'flex', minHeight: '100vh', fontFamily: 'system-ui, -apple-system, sans-serif', background: '#f1f5f9', color: '#0f172a' }}>
+      <Head>
+        <title>DukaanZaar Super Admin SaaS Panel</title>
+        <meta name="robots" content="noindex,nofollow" />
+      </Head>
       {/* Sidebar */}
       <aside style={{ width: '250px', background: '#0b192c', color: '#e2e8f0', padding: '18px 14px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', flexShrink: 0 }}>
         <div>
@@ -213,8 +245,9 @@ function SaasDashboard({ user, signOutUser }) {
           </div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <Link href="/merchant" style={{ color: '#93c5fd', fontSize: '12px', textDecoration: 'none' }}>🏪 Merchant Portal</Link>
-          <Link href="/supplier" style={{ color: '#93c5fd', fontSize: '12px', textDecoration: 'none' }}>🚚 Supplier Portal</Link>
+          <a href={`${portalOrigin}/`} target="_blank" rel="noreferrer" style={{ color: '#93c5fd', fontSize: '12px', textDecoration: 'none' }}>🌐 Public Website</a>
+          <a href={`${portalOrigin}/merchant`} target="_blank" rel="noreferrer" style={{ color: '#93c5fd', fontSize: '12px', textDecoration: 'none' }}>🏪 Shop / Merchant Portal</a>
+          <a href={`${portalOrigin}/supplier`} target="_blank" rel="noreferrer" style={{ color: '#93c5fd', fontSize: '12px', textDecoration: 'none' }}>🚚 Supplier Portal</a>
           <button onClick={signOutUser} style={{ ...btnPrimary, background: '#ef4444' }}>Sign Out</button>
         </div>
       </aside>

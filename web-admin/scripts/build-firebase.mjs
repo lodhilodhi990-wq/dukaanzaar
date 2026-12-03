@@ -1,59 +1,59 @@
 import fs from 'fs';
 import path from 'path';
+import { execFileSync } from 'child_process';
 
 const root = process.cwd();
+const stageDir = path.join(root, '.firebase-saas-build');
 const outDir = path.join(root, 'firebase-public');
-const nextPagesDir = path.join(root, '.next', 'server', 'pages');
-const nextStaticDir = path.join(root, '.next', 'static');
-const publicDir = path.join(root, 'public');
 
+fs.rmSync(stageDir, { recursive: true, force: true });
 fs.rmSync(outDir, { recursive: true, force: true });
-fs.mkdirSync(outDir, { recursive: true });
 
-const pagesToCopy = [
-  'index.html',
-  'saas.html',
-  'admin.html',
-  'merchant.html',
-  'supplier.html',
-  'pricing.html',
-  'download.html',
-  'features.html',
-  'businesses.html',
-  'screenshots.html',
-  'help.html',
-  'privacy.html',
-  'terms.html',
-  '404.html'
-];
+fs.mkdirSync(path.join(stageDir, 'src'), { recursive: true });
 
-let copiedCount = 0;
-for (const file of pagesToCopy) {
-  const src = path.join(nextPagesDir, file);
-  if (fs.existsSync(src)) {
-    fs.copyFileSync(src, path.join(outDir, file));
-    copiedCount += 1;
+// Copy only shared client components, firebase/api libs, and dedicated Super Admin SaaS pages
+fs.cpSync(path.join(root, 'src', 'components'), path.join(stageDir, 'src', 'components'), { recursive: true });
+fs.cpSync(path.join(root, 'src', 'lib'), path.join(stageDir, 'src', 'lib'), { recursive: true });
+fs.cpSync(path.join(root, 'firebase-saas-pages'), path.join(stageDir, 'src', 'pages'), { recursive: true });
+
+if (fs.existsSync(path.join(root, '.env'))) {
+  fs.copyFileSync(path.join(root, '.env'), path.join(stageDir, '.env'));
+}
+fs.copyFileSync(path.join(root, 'package.json'), path.join(stageDir, 'package.json'));
+
+// Link node_modules cleanly (junction works without admin rights on Windows)
+const nodeModulesLink = path.join(stageDir, 'node_modules');
+fs.symlinkSync(path.join(root, 'node_modules'), nodeModulesLink, process.platform === 'win32' ? 'junction' : 'dir');
+
+fs.writeFileSync(
+  path.join(stageDir, 'next.config.mjs'),
+  `/** @type {import('next').NextConfig} */
+const nextConfig = {
+  output: 'export',
+  images: { unoptimized: true }
+};
+export default nextConfig;
+`
+);
+
+const nextBin = path.join(root, 'node_modules', 'next', 'dist', 'bin', 'next');
+execFileSync(process.execPath, [nextBin, 'build'], {
+  cwd: stageDir,
+  stdio: 'inherit',
+  env: {
+    ...process.env,
+    NEXT_TELEMETRY_DISABLED: '1',
+    NEXT_PUBLIC_SAAS_API_ORIGIN: process.env.NEXT_PUBLIC_SAAS_API_ORIGIN || 'https://dukaanzaar.netlify.app',
+    NEXT_PUBLIC_PORTAL_ORIGIN: process.env.NEXT_PUBLIC_PORTAL_ORIGIN || 'https://dukaanzaar.netlify.app'
   }
+});
+
+const exportedOut = path.join(stageDir, 'out');
+if (!fs.existsSync(exportedOut)) {
+  throw new Error('Static export failed: missing .firebase-saas-build/out directory.');
 }
 
-if (copiedCount === 0) {
-  throw new Error('Missing Next.js static HTML pages in .next/server/pages. Run npm run build first.');
-}
+fs.cpSync(exportedOut, outDir, { recursive: true });
+fs.rmSync(stageDir, { recursive: true, force: true });
 
-if (fs.existsSync(nextStaticDir)) {
-  const destStatic = path.join(outDir, '_next', 'static');
-  fs.mkdirSync(path.dirname(destStatic), { recursive: true });
-  fs.cpSync(nextStaticDir, destStatic, { recursive: true });
-}
-
-if (fs.existsSync(publicDir)) {
-  fs.cpSync(publicDir, outDir, {
-    recursive: true,
-    filter: (src) => {
-      const normalized = src.replace(/\\/g, '/');
-      return !normalized.endsWith('.apk') && !normalized.endsWith('.aab') && !normalized.endsWith('/downloads');
-    }
-  });
-}
-
-console.log(`Firebase Hosting bundle prepared at ${outDir} (${copiedCount} pages copied).`);
+console.log(`Firebase Hosting Super Admin SaaS bundle prepared cleanly at ${outDir}.`);
