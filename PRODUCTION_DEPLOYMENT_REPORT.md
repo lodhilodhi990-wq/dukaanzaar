@@ -2,13 +2,13 @@
 
 ## 1. Build Verification
 
-- **Next.js Production Build:** `next build` completed with exit code `0`, compiling all 28 routes:
+- **Next.js Production Build (Netlify):** `next build` completed with exit code `0`, compiling `26` routes (`/admin` and `/saas` pages removed from Netlify):
   - Public Marketing & Download: `/`, `/features`, `/businesses`, `/pricing`, `/screenshots`, `/download`, `/help`, `/privacy`, `/terms`, `/404`
   - SSR Public Bill: `/bill/[id]`
-  - Portals: `/merchant`, `/supplier`, `/admin`, `/saas`
-  - Dynamic API Routes: `/api/health`, `/api/tenant`, `/api/sync/push`, `/api/sync/pull`, `/api/media/upload`, `/api/media/download`, `/api/merchant/overview`, `/api/merchant/actions`, `/api/supplier/portal`, `/api/admin/saas`, `/api/whatsapp/scheduler`, `/api/whatsapp/webhook`, `/api/ai/parse`
-- **Firebase Hosting Bundle:** `scripts/build-firebase.mjs` prepared `web-admin/firebase-public` (14 static HTML pages + `_next/static` + public `downloads/app-release.apk` only; `app-release.aab` and `app-debug.apk` moved to `release-artifacts/`).
-- **Routing Fixes:** Updated [next.config.mjs](file:///e:/Dukaanzaar_Android_Source/Dukaanzaar/web-admin/next.config.mjs) so `/merchant`, `/supplier`, `/admin`, and `/saas` are accessible on Vercel/Node runtimes (only redirected if `DISABLE_PORTALS_ON_VERCEL=true`), and added HTTP security headers.
+  - Portals: `/merchant`, `/supplier`
+  - Dynamic API Routes: `/api/health`, `/api/tenant`, `/api/sync/push`, `/api/sync/pull`, `/api/media/upload`, `/api/media/download`, `/api/merchant/overview`, `/api/merchant/actions`, `/api/supplier/portal`, `/api/admin/saas` (CORS allowlisted for `https://dukaanzaar.web.app`), `/api/whatsapp/scheduler` (CORS allowlisted), `/api/whatsapp/webhook`, `/api/ai/parse`
+- **Firebase Hosting Super Admin SaaS Bundle:** `scripts/build-firebase.mjs` exports an isolated `output: 'export'` Next.js bundle (`web-admin/firebase-public`) containing ONLY the Super Admin SaaS Control Panel (`/`, `/admin`, `/saas`, `/404`).
+- **Routing Fixes:** Removed `src/pages/admin.js` & `src/pages/saas.js` from Netlify app so `/admin` and `/saas` return `HTTP 404` on `dukaanzaar.netlify.app`, while `SaasPanel.js` calls `https://dukaanzaar.netlify.app/api/admin/saas` from Firebase Hosting (`https://dukaanzaar.web.app`).
 
 ## 2. Target Production Topology
 
@@ -34,6 +34,7 @@
 
 ## 4. Live Deployment Status
 
-- **Live Web, Portals, APIs & APK (`https://dukaanzaar.netlify.app`):** `COMPLETED_AND_VERIFIED` (Netlify deploy `6b100d5be285a8dc6516d907`, commit `76f89be`, public access enabled; `/`, `/download`, `/merchant`, `/supplier`, `/admin`, `/saas`, and `/downloads/app-release.apk` (`1,912,606` bytes) return `HTTP 200`; `/api/health` returns `HTTP 200` `"status":"healthy"`, `"database":"connected"`, `"storage":"configured"`; unauthenticated `/api/admin/saas` and `/api/merchant/overview` return `HTTP 401`; private `/downloads/app-release.aab` and `app-debug.apk` return `HTTP 404`).
+- **Firebase Hosting — Super Admin SaaS Panel ONLY (`https://dukaanzaar.web.app`):** `COMPLETED_AND_VERIFIED` (deployed via `firebase deploy --only hosting,firestore:rules`; `/`, `/admin`, and `/saas` return `HTTP 200`; communicates securely via Firebase ID Token + CORS `204` (`https://dukaanzaar.web.app`) to `https://dukaanzaar.netlify.app/api/admin/saas`).
+- **Netlify — Landing Pages, Shop Portal, Supplier Portal, APK & APIs (`https://dukaanzaar.netlify.app`):** `COMPLETED_AND_VERIFIED` (deploy `6b1019746d97f84403a82596`, commit `6c01ffe`; `/`, `/download`, `/merchant`, `/supplier`, `/downloads/app-release.apk` return `HTTP 200`; `/admin` and `/saas` verified `HTTP 404`; `/api/health` returns `HTTP 200` `"status":"healthy"`, `"database":"connected"`, `"storage":"configured"`).
 - **Live Supabase DB & RLS (`hvunwxasinqntbmxlbmy`):** `COMPLETED_AND_VERIFIED` (3 migrations applied, `db:init` succeeded, `18` RLS policies + `tenant-media` private bucket verified, real-DB test suite `1/1 PASS`).
-- **Firebase Hosting / WhatsApp Provider Creds:** `BLOCKED_EXTERNAL_CREDENTIALS` (`WHATSAPP_*` env vars unset -> `"whatsapp":"unconfigured"`; Firebase Console needs `dukaanzaar.netlify.app` authorized domain + Android release SHA-1/SHA-256).
+- **WhatsApp Provider Creds:** `BLOCKED_EXTERNAL_CREDENTIALS` (`WHATSAPP_*` env vars unset -> `"whatsapp":"unconfigured"`).
