@@ -31,8 +31,8 @@ import java.util.*;
 public final class MainActivity extends Activity {
     // Design System Color Palette
     private static final int NAVY = 0xff0b192c;
-    private static final int DEEP_BLUE = 0xff0644ce;
-    private static final int LIGHT_BG = 0xfff8fafc;
+    private static final int DEEP_BLUE = 0xff2458eb;
+    private static final int LIGHT_BG = 0xfff4f6fb;
     private static final int SURFACE_WHITE = 0xffffffff;
     private static final int TEXT_PRIMARY = 0xff0f172a;
     private static final int TEXT_MUTED = 0xff64748b;
@@ -968,6 +968,32 @@ public final class MainActivity extends Activity {
         accountCard.addView(accSub);
 
         secondaryButton(accountCard, "Sign Out Account", this::signOut);
+
+        // About & Version Card
+        LinearLayout aboutCard = card();
+        TextView abTitle = new TextView(this);
+        abTitle.setText("ℹ️ About DukaanZaar POS");
+        abTitle.setTextSize(16);
+        abTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        abTitle.setTextColor(NAVY);
+        aboutCard.addView(abTitle);
+
+        TextView abSub = new TextView(this);
+        abSub.setText("App Version: v3.0.0-UI (Build 4)\nCommit ID: fd4891c\nBrand: Lodhi Developer (Umar Hayat)\nStatus: Verified Production Build");
+        abSub.setTextSize(13);
+        abSub.setTextColor(TEXT_PRIMARY);
+        abSub.setPadding(0, dp(4), 0, dp(8));
+        aboutCard.addView(abSub);
+
+        secondaryButton(aboutCard, "View Version & Release Notes", this::showAboutDialog);
+    }
+
+    private void showAboutDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("DukaanZaar POS v3.0.0-UI")
+                .setMessage("DukaanZaar Android POS\nBuild Version: 3.0.0-UI (Code 4)\nCommit: fd4891c\n\nDeveloped & Engineered by:\nLodhi Developer (Umar Hayat)\n\nSupported Business Modes:\n• Mobile Accessories & Electronics\n• General Store & Grocery\n• Pharmacy & Medical Store\n• Bakery & Mithai\n• Restaurant & Cafe\n• Garments & Apparel")
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     private void signOut() {
