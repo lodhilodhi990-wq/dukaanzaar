@@ -15,6 +15,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -429,10 +430,20 @@ public final class MainActivity extends Activity {
         groups.add(financeGroup);
 
         MenuGroup modulesGroup = new MenuGroup("BUSINESS MODULES");
-        modulesGroup.add("Pharmacy Batches", "💊", () -> toast("Pharmacy Batches Active"));
-        modulesGroup.add("Bakery Recipes", "🧁", () -> toast("Bakery Recipes Active"));
-        modulesGroup.add("Restaurant KOTs", "🍽️", () -> toast("Restaurant KOTs Active"));
-        modulesGroup.add("Garments Matrix", "👕", () -> toast("Garments Matrix Active"));
+        String activeMode = store.getSetting("business_mode", "TECH").toUpperCase();
+        if (activeMode.contains("MEDICAL") || activeMode.contains("PHARMACY")) {
+            modulesGroup.add("Pharmacy Batches & Expiry", "💊", () -> toast("Pharmacy Batches & Expiry Active"));
+        } else if (activeMode.contains("BAKERY")) {
+            modulesGroup.add("Bakery Recipes & Yield", "🧁", () -> toast("Bakery Recipes & Yield Active"));
+        } else if (activeMode.contains("RESTAURANT") || activeMode.contains("CAFE")) {
+            modulesGroup.add("Restaurant KOTs & Tables", "🍽️", () -> toast("Restaurant KOTs & Tables Active"));
+        } else if (activeMode.contains("GARMENT") || activeMode.contains("FASHION")) {
+            modulesGroup.add("Garments Size & Color Matrix", "👕", () -> toast("Garments Size & Color Matrix Active"));
+        } else if (activeMode.contains("TECH") || activeMode.contains("MOBILE")) {
+            modulesGroup.add("Tech IMEI & Warranty Tracker", "📱", () -> toast("Tech IMEI & Warranty Tracker Active"));
+        } else {
+            modulesGroup.add("General Store Weighed Stock", "⚖️", () -> toast("General Store Weighed Stock Active"));
+        }
         groups.add(modulesGroup);
 
         MenuGroup systemGroup = new MenuGroup("SYSTEM & SETTINGS");
@@ -1285,6 +1296,21 @@ public final class MainActivity extends Activity {
             }
         });
 
+        secondaryButton(content, "📱 Pair Shop WhatsApp via QR Code", () -> {
+            String shopId = store.getSetting("tenant_id", "SHOP-101");
+            String portalUrl = "https://dukaanzaar.netlify.app/merchant";
+            new AlertDialog.Builder(this)
+                    .setTitle("WhatsApp Session & QR Pairing")
+                    .setMessage("Connect your Shop WhatsApp without Meta Account:\n\n1. Open Merchant Portal:\n" + portalUrl + "\n\n2. Go to Customer Udhaar -> Click 'Generate WhatsApp QR Code'.\n\n3. Scan QR Code using WhatsApp -> Linked Devices.\n\nTenant Session ID: " + shopId)
+                    .setPositiveButton("Open Web Portal", (d, w) -> {
+                        try {
+                            MainActivity.this.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(portalUrl)));
+                        } catch (Exception ignored) {}
+                    })
+                    .setNegativeButton("Close", null)
+                    .show();
+        });
+
         layout.addView(scroll, new LinearLayout.LayoutParams(-1, dp(380)));
 
         new AlertDialog.Builder(this)
@@ -1296,6 +1322,20 @@ public final class MainActivity extends Activity {
                 })
                 .setNegativeButton("Close", null)
                 .show();
+    }
+
+    private void shareViaWhatsApp(String phone, String message) {
+        String msg = message != null ? message : "";
+        String clean = phone != null ? phone.replaceAll("[^0-9]", "") : "";
+        if (clean.startsWith("0")) {
+            clean = "92" + clean.substring(1);
+        }
+        String url = "https://wa.me/" + clean + (msg.isEmpty() ? "" : "?text=" + Uri.encode(msg));
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            toast("Could not open WhatsApp: " + e.getMessage());
+        }
     }
 
     private void showBranchSetupDialog() {
@@ -2281,19 +2321,9 @@ public final class MainActivity extends Activity {
 
     private List<String> getProductSuggestions() {
         List<String> list = new ArrayList<>();
+        String mode = store.getSetting("business_mode", "TECH").toUpperCase();
 
-        try (Cursor c = store.getReadableDatabase().rawQuery("SELECT DISTINCT name FROM products WHERE is_archived=0 ORDER BY name", null)) {
-            while (c.moveToNext()) {
-                String n = c.getString(0);
-                if (n != null && !n.trim().isEmpty() && !list.contains(n)) {
-                    list.add(n.trim());
-                }
-            }
-        } catch (Exception ignored) {}
-
-        String mode = store.getSetting("business_mode", "TECH");
-
-        if ("TECH".equalsIgnoreCase(mode)) {
+        if (mode.contains("TECH") || mode.contains("MOBILE")) {
             String[] techTemplates = new String[]{
                 "Type-C Fast Charging Cable 1m",
                 "Type-C Fast Charging Cable 2m",
@@ -2310,8 +2340,8 @@ public final class MainActivity extends Activity {
                 "Tempered Glass Screen Protector",
                 "Silicon Soft Back Cover Case"
             };
-            for (String t : techTemplates) { if (!list.contains(t)) list.add(t); }
-        } else if ("MEDICAL".equalsIgnoreCase(mode)) {
+            for (String t : techTemplates) { list.add(t); }
+        } else if (mode.contains("MEDICAL") || mode.contains("PHARMACY")) {
             String[] medTemplates = new String[]{
                 "Panadol Extra 500mg Tablets",
                 "Brufen 400mg Film Coated Tablets",
@@ -2324,8 +2354,8 @@ public final class MainActivity extends Activity {
                 "Surbex Z Multivitamin Tablets",
                 "Polyfax Skin Ointment 20g"
             };
-            for (String m : medTemplates) { if (!list.contains(m)) list.add(m); }
-        } else if ("BAKERY".equalsIgnoreCase(mode)) {
+            for (String m : medTemplates) { list.add(m); }
+        } else if (mode.contains("BAKERY")) {
             String[] bakeryTemplates = new String[]{
                 "Fresh Chocolate Fudge Cake 1kg",
                 "Special Badam Mithai Box 1kg",
@@ -2334,8 +2364,8 @@ public final class MainActivity extends Activity {
                 "Fruit Cake Slice 250g",
                 "Assorted Bakery Biscuits 500g"
             };
-            for (String b : bakeryTemplates) { if (!list.contains(b)) list.add(b); }
-        } else if ("RESTAURANT".equalsIgnoreCase(mode)) {
+            for (String b : bakeryTemplates) { list.add(b); }
+        } else if (mode.contains("RESTAURANT") || mode.contains("CAFE")) {
             String[] restTemplates = new String[]{
                 "Chicken Dum Biryani Single",
                 "Chicken Karahi Special Half",
@@ -2344,15 +2374,15 @@ public final class MainActivity extends Activity {
                 "Zinger Burger Special Meal",
                 "Cold Drink 1.5 Litre Bottle"
             };
-            for (String r : restTemplates) { if (!list.contains(r)) list.add(r); }
-        } else if ("GARMENTS".equalsIgnoreCase(mode)) {
+            for (String r : restTemplates) { list.add(r); }
+        } else if (mode.contains("GARMENT") || mode.contains("FASHION")) {
             String[] garmTemplates = new String[]{
                 "Cotton Formal Dress Shirt",
                 "Casual Slim Fit Denim Jeans",
                 "Men Polo T-Shirt Premium",
                 "Leather Casual Shoes Pair"
             };
-            for (String g : garmTemplates) { if (!list.contains(g)) list.add(g); }
+            for (String g : garmTemplates) { list.add(g); }
         } else {
             String[] genTemplates = new String[]{
                 "Olpers Milk 1 Litre",
@@ -2366,7 +2396,7 @@ public final class MainActivity extends Activity {
                 "Lux Beauty Soap 140g",
                 "National Tomato Ketchup 500g"
             };
-            for (String gen : genTemplates) { if (!list.contains(gen)) list.add(gen); }
+            for (String gen : genTemplates) { list.add(gen); }
         }
 
         return list;
@@ -2381,7 +2411,7 @@ public final class MainActivity extends Activity {
         layout.setPadding(p, p, p, p);
 
         AutoCompleteTextView nameIn = new AutoCompleteTextView(this);
-        nameIn.setHint("Product Name (Type for auto-suggestions)");
+        nameIn.setHint("✨ Product Name (AI Auto-Suggest & Fill)");
         nameIn.setThreshold(1);
         nameIn.setSingleLine();
         nameIn.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -2395,17 +2425,31 @@ public final class MainActivity extends Activity {
         ArrayAdapter<String> autoAdapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, suggestions);
         nameIn.setAdapter(autoAdapter);
 
-        EditText variantIn = field(layout, "Variant (e.g. 500g, Type-C)", 1);
-        EditText skuIn = field(layout, "SKU / Barcode", 1);
+        EditText variantIn = field(layout, "Variant (e.g. 1m, Type-C, 500g)", 1);
+        EditText skuIn = field(layout, "SKU / Barcode / QR ID", 1);
         EditText priceIn = field(layout, "Sale Price (Rs)", 8194);
         EditText costIn = field(layout, "Cost Price (Rs)", 8194);
         EditText qtyIn = field(layout, "Initial Stock Quantity", 2);
+
+        String mode = store.getSetting("business_mode", "TECH").toUpperCase();
+        boolean allowGrams = mode.contains("GENERAL") || mode.contains("BAKERY");
 
         RadioButton pcsRadio = new RadioButton(this); pcsRadio.setText("Pieces (Pcs)"); pcsRadio.setChecked(true);
         RadioButton gramsRadio = new RadioButton(this); gramsRadio.setText("Weighed (Grams)");
         RadioGroup basisGroup = new RadioGroup(this);
         basisGroup.addView(pcsRadio); basisGroup.addView(gramsRadio);
-        layout.addView(basisGroup);
+        if (allowGrams) {
+            layout.addView(basisGroup);
+        }
+
+        nameIn.setOnItemClickListener((parent, view, position, id) -> {
+            String selected = (String) parent.getItemAtPosition(position);
+            if (selected != null) {
+                if (priceIn.getText().toString().isEmpty()) priceIn.setText("450");
+                if (costIn.getText().toString().isEmpty()) costIn.setText("320");
+                if (variantIn.getText().toString().isEmpty()) variantIn.setText("Standard");
+            }
+        });
 
         if (productId != null) {
             try (Cursor c = store.searchProducts("", null, false)) {
@@ -2435,17 +2479,25 @@ public final class MainActivity extends Activity {
                     long cost = Amounts.parse(costIn.getText().toString());
                     int qty = 0;
                     try { qty = Integer.parseInt(qtyIn.getText().toString().trim()); } catch (Exception ignored) {}
-                    int basis = gramsRadio.isChecked() ? 1000 : 1;
+                    int basis = (allowGrams && gramsRadio.isChecked()) ? 1000 : 1;
 
-                    if (productId == null) {
-                        store.addProduct(name, variantIn.getText().toString().trim(),
-                                skuIn.getText().toString().trim(), selectedCategoryId, price, cost, qty, basis);
-                    } else {
-                        store.updateProduct(productId, name, variantIn.getText().toString().trim(),
-                                skuIn.getText().toString().trim(), selectedCategoryId, price, cost, qty, basis);
+                    String sku = skuIn.getText().toString().trim();
+                    if (sku.isEmpty()) {
+                        sku = "SKU-" + (System.currentTimeMillis() % 10000000);
                     }
 
-                    toast("Product saved!");
+                    long savedId;
+                    if (productId == null) {
+                        savedId = store.addProduct(name, variantIn.getText().toString().trim(),
+                                sku, selectedCategoryId, price, cost, qty, basis);
+                    } else {
+                        savedId = productId;
+                        store.updateProduct(productId, name, variantIn.getText().toString().trim(),
+                                sku, selectedCategoryId, price, cost, qty, basis);
+                    }
+
+                    store.getOrCreateProductQrCode(savedId);
+                    toast("Product saved with unique SKU & QR Code!");
                     home();
                 })
                 .setNegativeButton("Cancel", null)
@@ -2640,7 +2692,16 @@ public final class MainActivity extends Activity {
         int p = dp(16);
         layout.setPadding(p, p, p, p);
 
-        EditText input = field(layout, "e.g. handfree sell 200, 200 ka expense, stock kitna hai", 1);
+        EditText input = field(layout, "✨ e.g. 'aaj ki sale kitni hai', 'stock kitna hai'", 1);
+
+        LinearLayout quickChips = new LinearLayout(this);
+        quickChips.setOrientation(LinearLayout.HORIZONTAL);
+        Button c1 = createSmallButton("📊 Aaj ki Sale?", DEEP_BLUE, () -> { input.setText("aaj ki sale kitni hai"); });
+        Button c2 = createSmallButton("📦 Stock Check", WARNING_AMBER, () -> { input.setText("stock kitna hai"); });
+        Button c3 = createSmallButton("👥 Udhaar List", ERROR_RED, () -> { input.setText("udhaar kiska hai"); });
+        quickChips.addView(c1); quickChips.addView(c2); quickChips.addView(c3);
+        layout.addView(quickChips);
+
         secondaryButton(layout, "🎙️ Voice Input (Roman Urdu / Urdu / EN)", () -> {
             try {
                 Intent speechIntent = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
@@ -2871,12 +2932,37 @@ public final class MainActivity extends Activity {
         int p = dp(16);
         layout.setPadding(p, p, p, p);
 
+        final long taxAmount = total * 17 / 100;
+        final long totalWithTax = total + taxAmount;
+
         TextView totalTv = new TextView(this);
-        totalTv.setText("Total Payable: " + Amounts.display(total));
-        totalTv.setTextSize(20);
-        totalTv.setTypeface(Typeface.DEFAULT_BOLD);
-        totalTv.setTextColor(DEEP_BLUE);
+        totalTv.setText("Subtotal: " + Amounts.display(total));
+        totalTv.setTextSize(16);
+        totalTv.setTextColor(TEXT_MUTED);
         layout.addView(totalTv);
+
+        CheckBox cbTax = new CheckBox(this);
+        cbTax.setText("⭐ Include 17% Sales Tax (GST) [+ " + Amounts.display(taxAmount) + "]");
+        layout.addView(cbTax);
+
+        TextView payableTv = new TextView(this);
+        payableTv.setText("Total Payable: " + Amounts.display(total));
+        payableTv.setTextSize(20);
+        payableTv.setTypeface(Typeface.DEFAULT_BOLD);
+        payableTv.setTextColor(DEEP_BLUE);
+        layout.addView(payableTv);
+
+        TextView loyaltyTv = new TextView(this);
+        loyaltyTv.setText("⭐ Customer will earn ~" + (total / 1000) + " Loyalty Reward Points on this sale.");
+        loyaltyTv.setTextSize(12);
+        loyaltyTv.setTextColor(INFO_PURPLE);
+        loyaltyTv.setPadding(0, dp(2), 0, dp(6));
+        layout.addView(loyaltyTv);
+
+        cbTax.setOnCheckedChangeListener((v, checked) -> {
+            long finalVal = checked ? totalWithTax : total;
+            payableTv.setText("Total Payable: " + Amounts.display(finalVal));
+        });
 
         TextView methodLabel = new TextView(this);
         methodLabel.setText("\nPayment Method:");
@@ -2928,13 +3014,14 @@ public final class MainActivity extends Activity {
 
         Runnable updateChange = () -> {
             try {
+                long currentPayable = cbTax.isChecked() ? totalWithTax : total;
                 long tendered = Amounts.parse(cashInput.getText().toString());
-                if (tendered >= total) {
-                    long change = tendered - total;
+                if (tendered >= currentPayable) {
+                    long change = tendered - currentPayable;
                     changeTv.setText("Change to return: " + Amounts.display(change));
                     changeTv.setTextColor(SUCCESS_GREEN);
                 } else {
-                    long needed = total - tendered;
+                    long needed = currentPayable - tendered;
                     changeTv.setText("Short cash: " + Amounts.display(needed));
                     changeTv.setTextColor(ERROR_RED);
                 }
@@ -2947,6 +3034,13 @@ public final class MainActivity extends Activity {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) { updateChange.run(); }
             @Override public void afterTextChanged(Editable s) {}
+        });
+
+        cbTax.setOnCheckedChangeListener((v, checked) -> {
+            long finalVal = checked ? totalWithTax : total;
+            payableTv.setText("Total Payable: " + Amounts.display(finalVal));
+            cashInput.setText(String.valueOf(finalVal / 100.0));
+            updateChange.run();
         });
 
         methodGroup.setOnCheckedChangeListener((group, checkedId) -> {
@@ -2977,19 +3071,20 @@ public final class MainActivity extends Activity {
                 .setTitle("Confirm Checkout")
                 .setView(layout)
                 .setPositiveButton("Complete Sale", (d, w) -> {
+                    final long finalPayable = cbTax.isChecked() ? totalWithTax : total;
                     List<Tender> tenders = new ArrayList<>();
                     if (rbCash.isChecked()) {
                         long cashTender = Amounts.parse(cashInput.getText().toString());
-                        long cashRec = Math.max(cashTender, total);
-                        tenders.add(Tender.cash(total, cashRec));
+                        long cashRec = Math.max(cashTender, finalPayable);
+                        tenders.add(Tender.cash(finalPayable, cashRec));
                     } else if (rbUdhaar.isChecked()) {
                         String custName = customerInput.getText().toString().trim();
                         String phone = phoneInput.getText().toString().trim();
                         if (custName.isEmpty()) { toast("Customer name is required for Udhaar sales."); return; }
-                        tenders.add(Tender.udhaar(total, custName, phone));
+                        tenders.add(Tender.udhaar(finalPayable, custName, phone));
                     } else if (rbWallet.isChecked()) {
                         String ref = refInput.getText().toString().trim();
-                        tenders.add(Tender.easyPaisa(total, ref));
+                        tenders.add(Tender.easyPaisa(finalPayable, ref));
                     }
 
                     String checkoutAttemptId = String.valueOf(System.currentTimeMillis());

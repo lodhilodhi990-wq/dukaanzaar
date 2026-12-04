@@ -17,7 +17,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class Store extends SQLiteOpenHelper {
-    static final int VERSION = 8;
+    static final int VERSION = 9;
 
     Store(Context context) { super(context, "dukaanzaar.db", null, VERSION); }
     Store(Context context, String name, int version) { super(context, name, null, version); }
@@ -438,6 +438,10 @@ final class Store extends SQLiteOpenHelper {
             addColumnIfNotExists(db, "outbox", "next_retry_at", "INTEGER NOT NULL DEFAULT 0");
             addColumnIfNotExists(db, "outbox", "last_error", "TEXT");
             createRemoteSyncTables(db);
+        }
+        if (oldVersion < 9) {
+            addColumnIfNotExists(db, "customers", "points", "INTEGER NOT NULL DEFAULT 0");
+            addColumnIfNotExists(db, "sales", "tax", "INTEGER NOT NULL DEFAULT 0");
         }
     }
 
