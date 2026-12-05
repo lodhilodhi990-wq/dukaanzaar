@@ -2,8 +2,13 @@ import { execSync } from 'child_process';
 
 const dbUrl = process.env.DATABASE_URL || '';
 
-if (!dbUrl || dbUrl.includes('localhost') || dbUrl.includes('127.0.0.1')) {
-  console.log('Skipping remote Prisma migration (live non-local DATABASE_URL is not configured yet).');
+if (
+  !dbUrl ||
+  (!dbUrl.startsWith('postgresql://') && !dbUrl.startsWith('postgres://')) ||
+  dbUrl.includes('localhost') ||
+  dbUrl.includes('127.0.0.1')
+) {
+  console.log('Skipping remote Prisma migration (non-postgres/masked/local DATABASE_URL).');
   process.exit(0);
 }
 
