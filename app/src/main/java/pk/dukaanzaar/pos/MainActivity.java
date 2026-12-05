@@ -2347,82 +2347,94 @@ public final class MainActivity extends Activity {
 
     private List<String> getProductSuggestions() {
         List<String> list = new ArrayList<>();
+
+        // 1. Saved shop products from database
+        try (Cursor c = store.getReadableDatabase().rawQuery("SELECT DISTINCT name FROM products WHERE is_archived=0 ORDER BY name", null)) {
+            while (c.moveToNext()) {
+                String n = c.getString(0);
+                if (n != null && !n.trim().isEmpty() && !list.contains(n.trim())) {
+                    list.add(n.trim());
+                }
+            }
+        } catch (Exception ignored) {}
+
+        // 2. Business mode offline product templates
         String mode = store.getSetting("business_mode", "TECH").toUpperCase();
+        List<String> templates = new ArrayList<>();
 
         if (mode.contains("TECH") || mode.contains("MOBILE")) {
-            String[] techTemplates = new String[]{
-                "Type-C Fast Charging Cable 1m",
-                "Type-C Fast Charging Cable 2m",
-                "Lightning Braided iPhone Cable 1m",
-                "USB-A to Type-C Charging Cable",
-                "65W GaN Fast Wall Charger",
-                "20W PD Type-C Power Adapter",
-                "Wireless Bluetooth Earbuds TWS",
-                "Handsfree Heavy Bass Earphones 3.5mm",
-                "Portable Bluetooth Speaker 10W",
-                "Power Bank 10000mAh Dual USB",
-                "OTG Adapter Type-C to USB 3.0",
-                "Car Charger Fast Dual Port 36W",
-                "Tempered Glass Screen Protector",
-                "Silicon Soft Back Cover Case"
-            };
-            for (String t : techTemplates) { list.add(t); }
+            Collections.addAll(templates,
+                "Data Cable Fast Charge",
+                "Data Cable Braided 2m",
+                "Type-C Charging Cable",
+                "Micro USB Data Cable",
+                "Lightning iPhone Cable",
+                "Fast Wall Charger 20W",
+                "GaN Power Charger 65W",
+                "Car Charger Dual Port",
+                "Wireless Bluetooth Earbuds",
+                "Handsfree Bass Earphones",
+                "Bluetooth Speaker Portable",
+                "Power Bank 10000mAh",
+                "OTG Type-C Adapter",
+                "Tempered Glass Protector",
+                "Silicon Back Cover Case"
+            );
         } else if (mode.contains("MEDICAL") || mode.contains("PHARMACY")) {
-            String[] medTemplates = new String[]{
-                "Panadol Extra 500mg Tablets",
-                "Brufen 400mg Film Coated Tablets",
-                "Disprin 300mg Soluble Tablets",
-                "Rigix 10mg Anti-Allergy Tablets",
+            Collections.addAll(templates,
+                "Panadol Extra 500mg",
+                "Brufen 400mg Tablets",
+                "Disprin 300mg Soluble",
+                "Rigix 10mg Anti-Allergy",
                 "Flagyl 400mg Tablets",
-                "Calpol 120mg Suspension Syrup",
+                "Calpol Syrup 120ml",
                 "Augmentin 625mg Tablets",
-                "Gaviscon Liquid Syrup 120ml",
-                "Surbex Z Multivitamin Tablets",
-                "Polyfax Skin Ointment 20g"
-            };
-            for (String m : medTemplates) { list.add(m); }
+                "Gaviscon Liquid 120ml",
+                "Surbex Z Multivitamin",
+                "Polyfax Ointment 20g"
+            );
         } else if (mode.contains("BAKERY")) {
-            String[] bakeryTemplates = new String[]{
-                "Fresh Chocolate Fudge Cake 1kg",
-                "Special Badam Mithai Box 1kg",
+            Collections.addAll(templates,
+                "Chocolate Fudge Cake 1kg",
+                "Badam Mithai Box 1kg",
                 "Gulab Jamun Fresh 1kg",
-                "Plain Rusk Family Pack 500g",
-                "Fruit Cake Slice 250g",
-                "Assorted Bakery Biscuits 500g"
-            };
-            for (String b : bakeryTemplates) { list.add(b); }
+                "Plain Rusk Pack 500g",
+                "Fruit Cake Slice",
+                "Assorted Bakery Biscuits"
+            );
         } else if (mode.contains("RESTAURANT") || mode.contains("CAFE")) {
-            String[] restTemplates = new String[]{
-                "Chicken Dum Biryani Single",
-                "Chicken Karahi Special Half",
-                "Special Mutton Seekh Kabab 4 Pcs",
+            Collections.addAll(templates,
+                "Chicken Dum Biryani",
+                "Chicken Karahi Special",
+                "Mutton Seekh Kabab",
                 "Garlic Naan Fresh",
-                "Zinger Burger Special Meal",
-                "Cold Drink 1.5 Litre Bottle"
-            };
-            for (String r : restTemplates) { list.add(r); }
+                "Zinger Burger Special",
+                "Cold Drink 1.5L Bottle"
+            );
         } else if (mode.contains("GARMENT") || mode.contains("FASHION")) {
-            String[] garmTemplates = new String[]{
-                "Cotton Formal Dress Shirt",
-                "Casual Slim Fit Denim Jeans",
-                "Men Polo T-Shirt Premium",
-                "Leather Casual Shoes Pair"
-            };
-            for (String g : garmTemplates) { list.add(g); }
+            Collections.addAll(templates,
+                "Cotton Dress Shirt",
+                "Slim Fit Denim Jeans",
+                "Men Polo T-Shirt",
+                "Leather Casual Shoes"
+            );
         } else {
-            String[] genTemplates = new String[]{
+            Collections.addAll(templates,
                 "Olpers Milk 1 Litre",
                 "MilkPak Milk 1 Litre",
                 "Tapal Danedar Tea 950g",
-                "Lipton Yellow Label Tea 500g",
+                "Lipton Yellow Label 500g",
                 "Shan Chana Masala 50g",
-                "Dalda Cooking Oil 1 Litre",
+                "Dalda Cooking Oil 1L",
                 "Sufi Banaspati Ghee 1kg",
                 "Surf Excel Washing Powder 1kg",
                 "Lux Beauty Soap 140g",
-                "National Tomato Ketchup 500g"
-            };
-            for (String gen : genTemplates) { list.add(gen); }
+                "National Ketchup 500g"
+            );
+        }
+
+        for (String t : templates) {
+            if (!list.contains(t)) list.add(t);
         }
 
         return list;
@@ -2437,8 +2449,8 @@ public final class MainActivity extends Activity {
         layout.setPadding(p, p, p, p);
 
         AutoCompleteTextView nameIn = new AutoCompleteTextView(this);
-        nameIn.setHint("✨ Product Name (AI Auto-Suggest & Fill)");
-        nameIn.setThreshold(1);
+        nameIn.setHint("✨ Product Name (e.g. da, cab, char)");
+        nameIn.setThreshold(2);
         nameIn.setSingleLine();
         nameIn.setPadding(dp(12), dp(12), dp(12), dp(12));
         nameIn.setBackground(drawable(SURFACE_WHITE, dp(6)));
@@ -2447,18 +2459,98 @@ public final class MainActivity extends Activity {
         nameIn.setLayoutParams(lpName);
         layout.addView(nameIn);
 
-        List<String> suggestions = getProductSuggestions();
-        ArrayAdapter<String> autoAdapter = new ArrayAdapter<>(this, android.R.layout.simple_dropdown_item_1line, suggestions);
+        List<String> allSuggestions = getProductSuggestions();
+        ArrayAdapter<String> autoAdapter = new ArrayAdapter<String>(this, android.R.layout.simple_dropdown_item_1line, allSuggestions) {
+            @Override
+            public Filter getFilter() {
+                return new Filter() {
+                    @Override
+                    protected FilterResults performFiltering(CharSequence constraint) {
+                        FilterResults results = new FilterResults();
+                        if (constraint == null || constraint.length() < 2) {
+                            results.values = Collections.emptyList();
+                            results.count = 0;
+                            return results;
+                        }
+                        String query = constraint.toString().toLowerCase().trim();
+                        List<String> matches = new ArrayList<>();
+                        for (String item : allSuggestions) {
+                            String itemLower = item.toLowerCase();
+                            if (itemLower.contains(query)) {
+                                matches.add(item);
+                            } else {
+                                String[] words = itemLower.split("\\s+");
+                                for (String w : words) {
+                                    if (w.startsWith(query)) {
+                                        matches.add(item);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        results.values = matches;
+                        results.count = matches.size();
+                        return results;
+                    }
+
+                    @Override
+                    protected void publishResults(CharSequence constraint, FilterResults results) {
+                        if (results != null && results.count > 0) {
+                            clear();
+                            addAll((List<String>) results.values);
+                            notifyDataSetChanged();
+                        } else {
+                            notifyDataSetInvalidated();
+                        }
+                    }
+                };
+            }
+        };
         nameIn.setAdapter(autoAdapter);
 
+        TextView duplicateAlert = new TextView(this);
+        duplicateAlert.setVisibility(View.GONE);
+        duplicateAlert.setTextSize(12);
+        duplicateAlert.setTypeface(Typeface.DEFAULT_BOLD);
+        duplicateAlert.setTextColor(0xffb45309);
+        duplicateAlert.setPadding(dp(8), dp(8), dp(8), dp(8));
+        duplicateAlert.setBackground(drawable(0xfffffbe2, dp(6)));
+        layout.addView(duplicateAlert);
+
         EditText variantIn = field(layout, "Variant (e.g. 1m, Type-C, 500g)", 1);
+
+        String mode = store.getSetting("business_mode", "TECH").toUpperCase();
+        boolean allowGrams = mode.contains("GENERAL") || mode.contains("BAKERY");
+
+        LinearLayout variantChips = new LinearLayout(this);
+        variantChips.setOrientation(LinearLayout.HORIZONTAL);
+        variantChips.setPadding(0, 0, 0, dp(6));
+
+        String[] chips;
+        if (mode.contains("TECH") || mode.contains("MOBILE")) {
+            chips = new String[]{"Type-C", "Micro USB", "iPhone", "1m", "20W PD"};
+        } else if (mode.contains("MEDICAL") || mode.contains("PHARMACY")) {
+            chips = new String[]{"10 Tablets", "Syrup 120ml", "Strip", "20g"};
+        } else if (mode.contains("GARMENT") || mode.contains("FASHION")) {
+            chips = new String[]{"S", "M", "L", "XL", "XXL"};
+        } else {
+            chips = new String[]{"1kg", "500g", "250g", "1L", "Pack"};
+        }
+
+        for (String c : chips) {
+            Button chipBtn = createSmallButton(c, DEEP_BLUE, () -> {
+                String cur = variantIn.getText().toString().trim();
+                if (cur.isEmpty()) variantIn.setText(c);
+                else variantIn.setText(cur + " " + c);
+            });
+            variantChips.addView(chipBtn);
+        }
+        layout.addView(variantChips);
+
         EditText skuIn = field(layout, "SKU / Barcode / QR ID", 1);
         EditText priceIn = field(layout, "Sale Price (Rs)", 8194);
         EditText costIn = field(layout, "Cost Price (Rs)", 8194);
         EditText qtyIn = field(layout, "Initial Stock Quantity", 2);
-
-        String mode = store.getSetting("business_mode", "TECH").toUpperCase();
-        boolean allowGrams = mode.contains("GENERAL") || mode.contains("BAKERY");
 
         RadioButton pcsRadio = new RadioButton(this); pcsRadio.setText("Pieces (Pcs)"); pcsRadio.setChecked(true);
         RadioButton gramsRadio = new RadioButton(this); gramsRadio.setText("Weighed (Grams)");
@@ -2468,13 +2560,41 @@ public final class MainActivity extends Activity {
             layout.addView(basisGroup);
         }
 
+        Runnable checkExisting = () -> {
+            String typedName = nameIn.getText().toString().trim();
+            if (typedName.length() >= 2 && productId == null) {
+                try (Cursor c = store.searchProducts(typedName, null, false)) {
+                    if (c != null && c.moveToFirst()) {
+                        long existingId = c.getLong(0);
+                        String exName = c.getString(1);
+                        int exStock = c.getInt(6);
+                        duplicateAlert.setText("⚠️ '" + exName + "' pehle se majood hai (Stock: " + exStock + ")!\nTap yahan karein stock add karne ke liye.");
+                        duplicateAlert.setVisibility(View.VISIBLE);
+                        duplicateAlert.setOnClickListener(v -> {
+                            toast("Is product mein stock add kar rahe hain...");
+                            restock(existingId, exName, allowGrams ? "g" : "pcs");
+                        });
+                        return;
+                    }
+                }
+            }
+            duplicateAlert.setVisibility(View.GONE);
+        };
+
         nameIn.setOnItemClickListener((parent, view, position, id) -> {
             String selected = (String) parent.getItemAtPosition(position);
             if (selected != null) {
                 if (priceIn.getText().toString().isEmpty()) priceIn.setText("450");
                 if (costIn.getText().toString().isEmpty()) costIn.setText("320");
                 if (variantIn.getText().toString().isEmpty()) variantIn.setText("Standard");
+                checkExisting.run();
             }
+        });
+
+        nameIn.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { checkExisting.run(); }
+            @Override public void afterTextChanged(Editable s) {}
         });
 
         if (productId != null) {
