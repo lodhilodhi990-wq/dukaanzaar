@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/pos_root_container"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:background="#FFF4F6FB"
+    android:tag="LANDSCAPE_3PANE">
+
+    <FrameLayout
+        android:id="@+id/pos_left_pane"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.22"
+        android:background="#FFFFFFFF" />
+
+    <FrameLayout
+        android:id="@+id/pos_center_pane"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.46" />
+
+    <FrameLayout
+        android:id="@+id/pos_right_pane"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.32"
+        android:background="#FFFFFFFF" />
+</LinearLayout>

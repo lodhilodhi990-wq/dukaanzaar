@@ -25,6 +25,18 @@ model Tenant {
   subscriptionExpiresAt DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
+  businessCategoryId    String?
+  businessTypeId        String?
+  enabledModules        Json      @default("[]")
+  currency              String    @default("PKR")
+  language              String    @default("en")
+  theme                 String    @default("blue")
+  uiScale               Int       @default(100)
+  receiptHeader         String?
+  receiptFooter         String?
+  printerPaperWidth     Int       @default(80)
+  onboardingCompleted   Boolean   @default(false)
+  aiUsageMonthlyLimit   Int       @default(2000)
 
   branches          Branch[]
   users             User[]
@@ -44,6 +56,13 @@ model Tenant {
   whatsappSessions  WhatsAppSession[]
   whatsappLogs      WhatsAppMessageLog[]
   notifications     Notification[]
+  identifiers       ProductIdentifier[]
+  batches           InventoryBatch[]
+  stockMovements    StockMovement[]
+  serialItems       SerialItem[]
+  labelPrintJobs    LabelPrintJob[]
+  aiProposals       AiProposal[]
+  devices           Device[]
 }
 
 model Branch {
@@ -93,35 +112,63 @@ model UserBranch {
 }
 
 model Product {
-  id         String   @id @default(uuid())
-  tenantId   String
-  name       String
-  category   String?
-  imagePath  String?  // Private Supabase Storage path: tenant/{tenantId}/products/{id}/{file}
-  archived   Boolean  @default(false)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @default(now()) @updatedAt
+  id               String   @id @default(uuid())
+  tenantId         String
+  name             String
+  category         String?
+  subcategory      String?
+  businessTypeId   String?
+  brand            String?
+  model            String?
+  description      String?
+  lowStockLimit    Int      @default(5)
+  supplierId       String?
+  warrantyMonths   Int?
+  customAttributes Json?
+  version          Int      @default(1)
+  aiSuggested      Boolean  @default(false)
+  verified         Boolean  @default(true)
+  imagePath        String?  // Private Supabase Storage path: tenant/{tenantId}/products/{id}/{file}
+  archived         Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
 
-  tenant   Tenant    @relation(fields: [tenantId], references: [id])
-  variants Variant[]
+  tenant      Tenant              @relation(fields: [tenantId], references: [id])
+  variants    Variant[]
+  identifiers ProductIdentifier[]
 
   @@index([tenantId])
+  @@index([tenantId, name])
 }
 
 model Variant {
-  id         String  @id @default(uuid())
-  productId  String
-  name       String?
-  skuBarcode String?
-  price      Int
-  cost       Int
-  basis      Int     // 1 (Piece), 1000 (Weight)
-  quantity   Int     @default(0)
-  archived   Boolean @default(false)
+  id             String    @id @default(uuid())
+  productId      String
+  name           String?
+  skuBarcode     String?
+  qrPayload      String?
+  barcodeCode128 String?
+  price          Int
+  cost           Int
+  wholesalePrice Int       @default(0)
+  basis          Int       // 1 (Piece), 1000 (Weight)
+  unit           String    @default("pcs")
+  quantity       Int       @default(0)
+  batchNumber    String?
+  expiryDate     DateTime?
+  serialRequired Boolean   @default(false)
+  version        Int       @default(1)
+  archived       Boolean   @default(false)
 
-  product Product @relation(fields: [productId], references: [id])
+  product        Product             @relation(fields: [productId], references: [id])
+  identifiers    ProductIdentifier[]
+  batches        InventoryBatch[]
+  stockMovements StockMovement[]
+  serialItems    SerialItem[]
 
   @@index([productId])
+  @@index([skuBarcode])
+  @@index([qrPayload])
 }
 
 model OutboxEvent {
@@ -471,4 +518,240 @@ model WhatsAppMessageLog {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId, createdAt])
+}
+
+model BusinessCategory {
+  id          String   @id
+  code        String   @unique
+  name        String
+  urduName    String?
+  icon        String?
+  description String?
+  sortOrder   Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  types BusinessType[]
+}
+
+model BusinessType {
+  id              String   @id
+  categoryId      String
+  code            String   @unique
+  name            String
+  icon            String?
+  description     String?
+  defaultUnits    Json     @default("[\"pcs\"]")
+  enabledModules  Json     @default("[]")
+  fieldSchema     Json     @default("[]")
+  dashboardConfig Json?
+  aiContextPrompt String?
+  receiptConfig   Json?
+  active          Boolean  @default(true)
+  version         Int      @default(1)
+  createdAt       DateTime @default(now())
+
+  category BusinessCategory          @relation(fields: [categoryId], references: [id])
+  fields   BusinessFieldDefinition[]
+
+  @@index([categoryId])
+}
+
+model BusinessModule {
+  id          String  @id
+  code        String  @unique
+  name        String
+  description String?
+  icon        String?
+  fields      Json    @default("[]")
+  active      Boolean @default(true)
+}
+
+model BusinessFieldDefinition {
+  id             String  @id @default(uuid())
+  businessTypeId String
+  fieldKey       String
+  label          String
+  fieldType      String  @default("text") // text, number, date, select, boolean
+  required       Boolean @default(false)
+  options        Json?
+  sortOrder      Int     @default(0)
+
+  businessType BusinessType @relation(fields: [businessTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([businessTypeId, fieldKey])
+}
+
+model Brand {
+  id             String  @id @default(uuid())
+  name           String
+  normalizedName String  @unique
+  categoryCode   String?
+  verified       Boolean @default(true)
+}
+
+model GlobalProduct {
+  id                  String   @id
+  globalSku           String   @unique
+  name                String
+  urduName            String?
+  romanUrduAliases    Json     @default("[]")
+  altNames            Json     @default("[]")
+  categoryCode        String
+  businessTypeIds     Json     @default("[]")
+  productCategory     String
+  subcategory         String?
+  brand               String?
+  model               String?
+  defaultUnit         String   @default("pcs")
+  variants            Json     @default("[]")
+  attributes          Json?
+  manufacturerBarcode String?
+  imageRef            String?
+  searchKeywords      String
+  dataSource          String   @default("CURATED_PK_RETAIL")
+  verificationStatus  String   @default("VERIFIED") // VERIFIED, PENDING_REVIEW, REJECTED
+  catalogueVersion    Int      @default(1)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([categoryCode])
+  @@index([verificationStatus])
+  @@index([manufacturerBarcode])
+}
+
+model CatalogueVersion {
+  id              String   @id @default(uuid())
+  version         Int      @unique
+  publishedBy     String
+  notes           String?
+  totalCategories Int      @default(25)
+  totalTypes      Int      @default(150)
+  totalProducts   Int      @default(0)
+  publishedAt     DateTime @default(now())
+}
+
+model ProductIdentifier {
+  id              String   @id @default(uuid())
+  tenantId        String
+  productId       String
+  variantId       String
+  identifierType  String   // PRODUCT_QR, VARIANT_QR, SERIAL_QR, BATCH_QR, SHELF_QR, CODE128
+  identifierValue String   @unique
+  sku             String
+  serialNumber    String?
+  batchNumber     String?
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+  variant Variant @relation(fields: [variantId], references: [id])
+
+  @@index([tenantId])
+  @@index([variantId])
+  @@index([tenantId, sku])
+}
+
+model InventoryBatch {
+  id          String    @id @default(uuid())
+  tenantId    String
+  variantId   String
+  batchNumber String
+  expiryDate  DateTime?
+  quantity    Int       @default(0)
+  costPrice   Int       @default(0)
+  receivedAt  DateTime  @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  variant Variant @relation(fields: [variantId], references: [id])
+
+  @@index([tenantId, variantId])
+}
+
+model StockMovement {
+  id           String   @id @default(uuid())
+  tenantId     String
+  branchId     String?
+  variantId    String
+  movementType String   // SALE, PURCHASE, RESTOCK, RETURN, ADJUSTMENT, DAMAGED, EXPIRED, TRANSFER
+  delta        Int
+  balanceAfter Int
+  referenceId  String?
+  actor        String?
+  note         String?
+  createdAt    DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  variant Variant @relation(fields: [variantId], references: [id])
+
+  @@index([tenantId, createdAt])
+  @@index([variantId])
+}
+
+model SerialItem {
+  id           String   @id @default(uuid())
+  tenantId     String
+  variantId    String
+  serialNumber String
+  imei         String?
+  status       String   @default("IN_STOCK") // IN_STOCK, SOLD, RETURNED
+  saleId       String?
+  createdAt    DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  variant Variant @relation(fields: [variantId], references: [id])
+
+  @@unique([tenantId, serialNumber])
+  @@index([variantId])
+}
+
+model LabelPrintJob {
+  id          String   @id @default(uuid())
+  tenantId    String
+  format      String   // THERMAL_50x30, THERMAL_40x30, A4_SHEET, PDF, PNG
+  layout      String   // FULL_LABEL, QR_ONLY, BARCODE_ONLY
+  totalLabels Int
+  items       Json
+  printedBy   String?
+  createdAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, createdAt])
+}
+
+model AiProposal {
+  id           String   @id @default(uuid())
+  tenantId     String
+  userId       String?
+  source       String   @default("TEXT") // TEXT, VOICE, PHOTO
+  provider     String   @default("OFFLINE_RULE_ENGINE")
+  promptText   String
+  intent       String
+  proposalJson Json
+  status       String   @default("PENDING") // PENDING, CONFIRMED, REJECTED
+  executedRef  String?
+  createdAt    DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, createdAt])
+}
+
+model Device {
+  id             String   @id @default(uuid())
+  tenantId       String
+  branchId       String?
+  deviceName     String
+  platform       String   // ANDROID_PORTRAIT, ANDROID_LANDSCAPE, ANDROID_TABLET, WEB_DESKTOP, WINDOWS_PWA
+  deviceKey      String   @unique
+  lastSyncCursor String?
+  lastSeenAt     DateTime @default(now())
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId])
 }

@@ -16,8 +16,8 @@ import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-final class Store extends SQLiteOpenHelper {
-    static final int VERSION = 9;
+public final class Store extends SQLiteOpenHelper {
+    public static final int VERSION = 10;
 
     Store(Context context) { super(context, "dukaanzaar.db", null, VERSION); }
     Store(Context context, String name, int version) { super(context, name, null, version); }
@@ -40,6 +40,47 @@ final class Store extends SQLiteOpenHelper {
         createSettingsTable(db);
         createWhatsAppLogsTable(db);
         db.execSQL("CREATE TABLE IF NOT EXISTS bill_links (sale_id INTEGER PRIMARY KEY, token TEXT UNIQUE NOT NULL, created INTEGER NOT NULL, expires_at INTEGER NOT NULL)");
+        createUniversalPosTables(db);
+    }
+
+    private void createUniversalPosTables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS global_catalogue (" +
+                "global_sku TEXT PRIMARY KEY, " +
+                "name TEXT NOT NULL, " +
+                "brand TEXT, " +
+                "model TEXT, " +
+                "variant_name TEXT, " +
+                "category_code TEXT NOT NULL, " +
+                "subcategory TEXT, " +
+                "default_unit TEXT NOT NULL DEFAULT 'pcs', " +
+                "suggested_price INTEGER NOT NULL DEFAULT 0, " +
+                "suggested_cost INTEGER NOT NULL DEFAULT 0, " +
+                "business_types_csv TEXT, " +
+                "modules_csv TEXT, " +
+                "search_text TEXT NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_global_cat_search ON global_catalogue(search_text)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_global_cat_code ON global_catalogue(category_code)");
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS stock_movements (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "product_id INTEGER NOT NULL, " +
+                "movement_type TEXT NOT NULL, " +
+                "delta INTEGER NOT NULL, " +
+                "balance_after INTEGER NOT NULL, " +
+                "note TEXT, " +
+                "created INTEGER NOT NULL)");
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS label_print_jobs (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "format TEXT NOT NULL, " +
+                "total_labels INTEGER NOT NULL, " +
+                "summary TEXT, " +
+                "created INTEGER NOT NULL)");
+
+        addColumnIfNotExists(db, "products", "brand", "TEXT");
+        addColumnIfNotExists(db, "products", "model", "TEXT");
+        addColumnIfNotExists(db, "products", "unit", "TEXT DEFAULT 'pcs'");
+        addColumnIfNotExists(db, "products", "business_type_id", "TEXT");
     }
 
     static final class DraftInfo {
@@ -443,19 +484,31 @@ final class Store extends SQLiteOpenHelper {
             addColumnIfNotExists(db, "customers", "points", "INTEGER NOT NULL DEFAULT 0");
             addColumnIfNotExists(db, "sales", "tax", "INTEGER NOT NULL DEFAULT 0");
         }
+        if (oldVersion < 10) {
+            createUniversalPosTables(db);
+        }
     }
 
     public synchronized String getOrCreateProductQrCode(long productId) {
         SQLiteDatabase db = getWritableDatabase();
-        try (Cursor c = db.rawQuery("SELECT qr_code FROM products WHERE id=?", new String[]{String.valueOf(productId)})) {
+        String existingSku = null;
+        try (Cursor c = db.rawQuery("SELECT qr_code, sku_barcode FROM products WHERE id=?", new String[]{String.valueOf(productId)})) {
             if (c.moveToFirst()) {
                 String existing = c.getString(0);
+                existingSku = c.getString(1);
                 if (existing != null && !existing.trim().isEmpty()) return existing.trim();
             }
         }
-        String newQrCode = "QR-PROD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String tenantId = getSetting("tenant_id", "");
+        String sku = (existingSku != null && !existingSku.trim().isEmpty())
+                ? existingSku.trim()
+                : pk.dukaanzaar.pos.qr.IdentifierEngine.generateSku("PRD");
+        String newQrCode = tenantId.trim().isEmpty()
+                ? ("QR-PROD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase())
+                : pk.dukaanzaar.pos.qr.IdentifierEngine.buildPermanentQrPayload(tenantId, productId, sku);
         ContentValues cv = new ContentValues();
         cv.put("qr_code", newQrCode);
+        if (existingSku == null || existingSku.trim().isEmpty()) cv.put("sku_barcode", sku);
         db.update("products", cv, "id=?", new String[]{String.valueOf(productId)});
         return newQrCode;
     }

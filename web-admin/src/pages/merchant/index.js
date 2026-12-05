@@ -222,6 +222,22 @@ function MerchantDashboardContent({ user, signOutUser }) {
               {label}
             </button>
           ))}
+          <Link
+            href="/pos"
+            style={{
+              padding: '8px 14px',
+              borderRadius: '8px',
+              background: '#16a34a',
+              color: '#fff',
+              textDecoration: 'none',
+              fontWeight: 800,
+              fontSize: '13px',
+              display: 'inline-flex',
+              alignItems: 'center'
+            }}
+          >
+            🖥️ Open Desktop Web POS ↗
+          </Link>
         </div>
 
         {error && <div style={{ padding: '12px', background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', borderRadius: '8px', marginBottom: '14px' }}>{error}</div>}

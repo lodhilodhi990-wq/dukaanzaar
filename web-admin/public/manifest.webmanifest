@@ -1,0 +1,26 @@
+{
+  "name": "DukaanZaar Universal POS & AI Business Manager",
+  "short_name": "DukaanZaar POS",
+  "description": "Offline-first Universal AI POS, Inventory, QR/Barcode Studio & Accounting for Retail, Wholesale & Service Shops",
+  "start_url": "/pos",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0F172A",
+  "theme_color": "#1048B5",
+  "categories": ["business", "productivity", "finance"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

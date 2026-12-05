@@ -27,6 +27,11 @@ import java.security.MessageDigest;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import java.util.*;
+import pk.dukaanzaar.pos.business.UniversalOnboardingDialogHelper;
+import pk.dukaanzaar.pos.catalogue.UniversalCatalogueManager;
+import pk.dukaanzaar.pos.printing.LabelPrintManager;
+import pk.dukaanzaar.pos.qr.IdentifierEngine;
+import pk.dukaanzaar.pos.ui.ResponsiveLayoutHelper;
 
 public final class MainActivity extends Activity {
     // Design System Color Palette
@@ -63,12 +68,25 @@ public final class MainActivity extends Activity {
 
     private String searchQuery = "";
     private Long selectedCategoryId = null;
+    private String currentActiveTab = "home";
+    private final IdentifierEngine.ScanDebouncer scanDebouncer = new IdentifierEngine.ScanDebouncer(900);
 
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
         store = new Store(this);
         shop = store.getSetting("shop_display_name", getPreferences(MODE_PRIVATE).getString("shop", "Dukaanzaar POS"));
+
+        if (state != null) {
+            currentActiveTab = state.getString("currentActiveTab", "home");
+            searchQuery = state.getString("searchQuery", "");
+            if (state.containsKey("selectedCategoryId")) {
+                long catVal = state.getLong("selectedCategoryId", -1L);
+                selectedCategoryId = catVal > 0 ? catVal : null;
+            }
+        }
+
+        new Thread(() -> UniversalCatalogueManager.ensureCatalogueSeeded(getApplicationContext(), store)).start();
 
         androidx.work.PeriodicWorkRequest syncWork = new androidx.work.PeriodicWorkRequest.Builder(
                 SyncWorker.class, 15, java.util.concurrent.TimeUnit.MINUTES)
@@ -100,7 +118,19 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        home();
+        if ("sale".equals(currentActiveTab)) sale();
+        else if ("stock".equals(currentActiveTab)) stock();
+        else if ("settings".equals(currentActiveTab)) settingsScreen();
+        else home();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        saveActiveCartState();
+        outState.putString("currentActiveTab", currentActiveTab);
+        outState.putString("searchQuery", searchQuery != null ? searchQuery : "");
+        if (selectedCategoryId != null) outState.putLong("selectedCategoryId", selectedCategoryId);
     }
 
     @Override
@@ -181,6 +211,7 @@ public final class MainActivity extends Activity {
     // --- UI Structure & Layout Helpers ---
 
     private void screen(String title, String activeTab) {
+        this.currentActiveTab = activeTab;
         rootFrame = new FrameLayout(this);
         rootFrame.setBackgroundColor(LIGHT_BG);
         setContentView(rootFrame);
@@ -245,34 +276,77 @@ public final class MainActivity extends Activity {
 
         mainLayout.addView(topBar);
 
-        // Scrollable Page Content
-        ScrollView scroll = new ScrollView(this);
-        mainLayout.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        boolean multiPane = ResponsiveLayoutHelper.isMultiPane(getResources().getConfiguration());
+        if (multiPane) {
+            LinearLayout splitBody = new LinearLayout(this);
+            splitBody.setOrientation(LinearLayout.HORIZONTAL);
+            mainLayout.addView(splitBody, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(p12, p12, p12, p12);
-        scroll.addView(page);
+            // Left persistent navigation & business module rail (Landscape / Tablet)
+            LinearLayout leftRail = new LinearLayout(this);
+            leftRail.setOrientation(LinearLayout.VERTICAL);
+            leftRail.setBackgroundColor(SURFACE_WHITE);
+            leftRail.setPadding(dp(8), dp(12), dp(8), dp(12));
+            splitBody.addView(leftRail, new LinearLayout.LayoutParams(dp(190), -1));
 
-        // Bottom Navigation Bar
-        LinearLayout bottomNav = new LinearLayout(this);
-        bottomNav.setOrientation(LinearLayout.HORIZONTAL);
-        bottomNav.setBackgroundColor(SURFACE_WHITE);
-        bottomNav.setPadding(0, dp(6), 0, dp(6));
+            renderRailTab(leftRail, "🏠 Home", "home".equals(activeTab), this::home);
+            renderRailTab(leftRail, "🛒 Counter Sale", "sale".equals(activeTab), this::sale);
+            renderRailTab(leftRail, "📦 Inventory", "stock".equals(activeTab), this::stock);
+            renderRailTab(leftRail, "⚙️ Business & Setup", "settings".equals(activeTab), this::settingsScreen);
 
-        // Add subtle top border line
-        View divider = new View(this);
-        divider.setBackgroundColor(BORDER_COLOR);
-        mainLayout.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
-        mainLayout.addView(bottomNav);
+            View vDiv = new View(this);
+            vDiv.setBackgroundColor(BORDER_COLOR);
+            splitBody.addView(vDiv, new LinearLayout.LayoutParams(dp(1), -1));
 
-        renderBottomTab(bottomNav, "Home", "🏠", "home".equals(activeTab), this::home);
-        renderBottomTab(bottomNav, "Sale", "🛒", "sale".equals(activeTab), this::sale);
-        renderBottomTab(bottomNav, "Stock", "📦", "stock".equals(activeTab), this::stock);
-        renderBottomTab(bottomNav, "Settings", "⚙️", "settings".equals(activeTab), this::settingsScreen);
+            ScrollView scroll = new ScrollView(this);
+            splitBody.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
+
+            page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setPadding(dp(16), dp(14), dp(16), dp(14));
+            scroll.addView(page);
+        } else {
+            // Portrait Phone Layout with bottom navigation bar
+            ScrollView scroll = new ScrollView(this);
+            mainLayout.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+            page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setPadding(p12, p12, p12, p12);
+            scroll.addView(page);
+
+            LinearLayout bottomNav = new LinearLayout(this);
+            bottomNav.setOrientation(LinearLayout.HORIZONTAL);
+            bottomNav.setBackgroundColor(SURFACE_WHITE);
+            bottomNav.setPadding(0, dp(6), 0, dp(6));
+
+            View divider = new View(this);
+            divider.setBackgroundColor(BORDER_COLOR);
+            mainLayout.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+            mainLayout.addView(bottomNav);
+
+            renderBottomTab(bottomNav, "Home", "🏠", "home".equals(activeTab), this::home);
+            renderBottomTab(bottomNav, "Sale", "🛒", "sale".equals(activeTab), this::sale);
+            renderBottomTab(bottomNav, "Stock", "📦", "stock".equals(activeTab), this::stock);
+            renderBottomTab(bottomNav, "Settings", "⚙️", "settings".equals(activeTab), this::settingsScreen);
+        }
 
         // Left Sliding Navigation Drawer Overlay
         setupDrawerOverlay();
+    }
+
+    private void renderRailTab(LinearLayout container, String label, boolean active, Runnable onClick) {
+        TextView btn = new TextView(this);
+        btn.setText(label);
+        btn.setTextSize(14);
+        btn.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
+        btn.setTextColor(active ? Color.WHITE : TEXT_PRIMARY);
+        btn.setPadding(dp(12), dp(10), dp(12), dp(10));
+        if (active) btn.setBackground(drawable(DEEP_BLUE, dp(8)));
+        btn.setOnClickListener(v -> onClick.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, 0, 0, dp(6));
+        container.addView(btn, lp);
     }
 
     private void renderBottomTab(LinearLayout container, String label, String icon, boolean active, Runnable onClick) {
@@ -924,14 +998,21 @@ public final class MainActivity extends Activity {
         modeCard.addView(mTitle);
 
         String activeMode = store.getSetting("business_mode", "TECH");
+        String activeTypeName = store.getSetting("business_type_name", activeMode + " Store");
+        String activeMods = store.getSetting("enabled_modules", activeMode);
         TextView mSub = new TextView(this);
-        mSub.setText("Active Mode: " + activeMode + " (Tech & Accessories / Grocery / Medical / Garments)");
+        mSub.setText("Active Type: " + activeTypeName + "\nEnabled Modules: " + activeMods);
         mSub.setTextSize(13);
         mSub.setTextColor(TEXT_PRIMARY);
         mSub.setPadding(0, dp(4), 0, dp(8));
         modeCard.addView(mSub);
 
-        secondaryButton(modeCard, "Configure Business Mode", this::showBusinessModeSetupDialog);
+        primaryButton(modeCard, "Universal Business Setup (25 Categories × 175 Types)",
+                () -> UniversalOnboardingDialogHelper.show(this, store, () -> {
+                    toast("Business type & modules updated (all products preserved).");
+                    settingsScreen();
+                }));
+        secondaryButton(modeCard, "Legacy Quick Mode Toggle", this::showBusinessModeSetupDialog);
 
         // WhatsApp Automation Card
         LinearLayout waCard = card();
@@ -2459,6 +2540,7 @@ public final class MainActivity extends Activity {
         nameIn.setLayoutParams(lpName);
         layout.addView(nameIn);
 
+        final Map<String, UniversalCatalogueManager.TemplateSuggestion> hitLookup = new HashMap<>();
         List<String> allSuggestions = getProductSuggestions();
         ArrayAdapter<String> autoAdapter = new ArrayAdapter<String>(this, android.R.layout.simple_dropdown_item_1line, allSuggestions) {
             @Override
@@ -2473,19 +2555,24 @@ public final class MainActivity extends Activity {
                             return results;
                         }
                         String query = constraint.toString().toLowerCase().trim();
+                        String btId = store.getSetting("business_type_id", "");
+                        String catCode = store.getSetting("business_category_id", "");
+                        String modsCsv = store.getSetting("enabled_modules", "");
+                        Set<String> modSet = modsCsv.isEmpty() ? Collections.emptySet() : new HashSet<>(Arrays.asList(modsCsv.split(",")));
+
+                        List<UniversalCatalogueManager.TemplateSuggestion> dbHits =
+                                UniversalCatalogueManager.searchAutocomplete(store, query, btId, catCode, modSet, 18);
+
                         List<String> matches = new ArrayList<>();
+                        hitLookup.clear();
+                        for (UniversalCatalogueManager.TemplateSuggestion ts : dbHits) {
+                            String label = ts.displayLabel();
+                            matches.add(label);
+                            hitLookup.put(label, ts);
+                        }
                         for (String item : allSuggestions) {
-                            String itemLower = item.toLowerCase();
-                            if (itemLower.contains(query)) {
+                            if (item.toLowerCase().contains(query) && !hitLookup.containsKey(item)) {
                                 matches.add(item);
-                            } else {
-                                String[] words = itemLower.split("\\s+");
-                                for (String w : words) {
-                                    if (w.startsWith(query)) {
-                                        matches.add(item);
-                                        break;
-                                    }
-                                }
                             }
                         }
                         results.values = matches;
@@ -2623,8 +2710,16 @@ public final class MainActivity extends Activity {
         nameIn.setOnItemClickListener((parent, view, position, id) -> {
             String selected = (String) parent.getItemAtPosition(position);
             if (selected != null) {
-                if (priceIn.getText().toString().isEmpty()) priceIn.setText("450");
-                if (costIn.getText().toString().isEmpty()) costIn.setText("320");
+                UniversalCatalogueManager.TemplateSuggestion ts = hitLookup.get(selected);
+                if (ts != null) {
+                    nameIn.setText(ts.name, false);
+                    if (ts.variantName != null && !ts.variantName.isEmpty()) variantIn.setText(ts.variantName);
+                    if (ts.suggestedPricePaisa > 0) priceIn.setText(String.valueOf(ts.suggestedPricePaisa / 100.0));
+                    if (ts.suggestedCostPaisa > 0) costIn.setText(String.valueOf(ts.suggestedCostPaisa / 100.0));
+                } else {
+                    if (priceIn.getText().toString().isEmpty()) priceIn.setText("450");
+                    if (costIn.getText().toString().isEmpty()) costIn.setText("320");
+                }
                 checkExisting.run();
                 updateDynamicVariantChips.run();
             }
@@ -2715,39 +2810,75 @@ public final class MainActivity extends Activity {
 
     private void showProductQrDialog(long productId, String name) {
         String qrCode = store.getOrCreateProductQrCode(productId);
+        String resolvedSku = qrCode;
+        long resolvedPrice = 0L;
+        try (Cursor c = store.getProductByQrCodeOrBarcode(qrCode)) {
+            if (c != null && c.moveToFirst()) {
+                String sku = c.getString(3);
+                if (sku != null && !sku.trim().isEmpty()) resolvedSku = sku.trim();
+                resolvedPrice = c.getLong(4);
+            }
+        } catch (Exception ignored) {}
+
+        final String finalSku = resolvedSku;
+        final long finalPrice = resolvedPrice;
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER_HORIZONTAL);
         int p = dp(16);
         layout.setPadding(p, p, p, p);
 
         TextView titleTv = new TextView(this);
-        titleTv.setText("Product Opaque QR ID:\n" + qrCode);
+        titleTv.setText(name + " • Rs. " + (finalPrice / 100) + "\nSKU: " + finalSku);
         titleTv.setTypeface(Typeface.MONOSPACE);
-        titleTv.setTextSize(14);
+        titleTv.setTextSize(13);
+        titleTv.setGravity(Gravity.CENTER);
         titleTv.setTextColor(DEEP_BLUE);
-        titleTv.setPadding(0, 0, 0, dp(12));
+        titleTv.setPadding(0, 0, 0, dp(10));
         layout.addView(titleTv);
 
-        TextView qrBox = new TextView(this);
-        qrBox.setText("┌──────────────────────────┐\n│  █▀▀▀▀▀█ ▄ ▄▀▄ █▀▀▀▀▀█  │\n│  █ ███ █ ▀▀▀█  █ ███ █  │\n│  █ ▀▀▀ █ █ █▀▀ █ ▀▀▀ █  │\n│  ▀▀▀▀▀▀▀ █ ▀ █ ▀▀▀▀▀▀▀  │\n│  ▄▀ ▄ ▀▄█ ▀▀ ▄▀▀▀▄ ▄▀▄  │\n│  █▀▀▀▀▀█ █ █ █ █ ▀ █ █  │\n│  █ ███ █ █▀ ▀█▄█▀█ ▀ █  │\n│  █ ▀▀▀ █ ▄▀█▀▄ █  ▀█▀   │\n│  ▀▀▀▀▀▀▀ ▀ ▀ ▀▀▀   ▀    │\n└──────────────────────────┘\n   [ SCAN FOR SALE / STOCK ]");
-        qrBox.setTextSize(11);
-        qrBox.setTypeface(Typeface.MONOSPACE);
-        qrBox.setPadding(dp(8), dp(8), dp(8), dp(8));
-        qrBox.setBackground(drawable(0xfff1f5f9, dp(6)));
-        layout.addView(qrBox);
+        android.graphics.Bitmap qrBmp = IdentifierEngine.generateQrBitmap(qrCode, 340);
+        if (qrBmp != null) {
+            ImageView qrImg = new ImageView(this);
+            qrImg.setImageBitmap(qrBmp);
+            qrImg.setLayoutParams(new LinearLayout.LayoutParams(dp(170), dp(170)));
+            layout.addView(qrImg);
+        }
+
+        android.graphics.Bitmap barBmp = IdentifierEngine.generateCode128Bitmap(finalSku, 420, 100);
+        if (barBmp != null) {
+            ImageView barImg = new ImageView(this);
+            barImg.setImageBitmap(barBmp);
+            LinearLayout.LayoutParams lpBar = new LinearLayout.LayoutParams(dp(220), dp(54));
+            lpBar.setMargins(0, dp(8), 0, dp(6));
+            layout.addView(barImg, lpBar);
+        }
+
+        TextView payloadTv = new TextView(this);
+        payloadTv.setText("Permanent QR ID: " + qrCode);
+        payloadTv.setTextSize(10);
+        payloadTv.setTypeface(Typeface.MONOSPACE);
+        payloadTv.setTextColor(TEXT_MUTED);
+        layout.addView(payloadTv);
 
         new AlertDialog.Builder(this)
-                .setTitle("Product QR Label — " + name)
+                .setTitle("QR & Barcode Sticker — " + name)
                 .setView(layout)
-                .setPositiveButton("Print Label Sticker", (d, w) -> {
-                    String labelText = shop + "\n" + name + "\nQR ID: " + qrCode + "\nScan from New Sale to add to cart";
+                .setPositiveButton("Print Thermal Label", (d, w) -> {
+                    String labelText = shop + "\n" + name + " | Rs. " + (finalPrice / 100) + "\nSKU: " + finalSku + "\nQR: " + qrCode;
                     pendingReceipt = labelText;
                     selectPrinter("58mm");
                 })
-                .setNeutralButton("Share Label PDF", (d, w) -> {
-                    String labelText = shop + "\n" + name + "\nQR ID: " + qrCode + "\nScan from New Sale to add to cart";
-                    ReceiptFormatter.shareReceipt(this, labelText, productId);
+                .setNeutralButton("Export Label PDF (10x)", (d, w) -> {
+                    try {
+                        List<LabelPrintManager.LabelItem> items = Collections.singletonList(
+                                new LabelPrintManager.LabelItem(name, finalSku, qrCode, finalPrice, 10));
+                        java.io.File pdf = LabelPrintManager.generateA4StickerSheetPdf(this, shop, items);
+                        LabelPrintManager.shareLabelPdf(this, pdf);
+                    } catch (Exception ex) {
+                        toast("Label PDF error: " + ex.getMessage());
+                    }
                 })
                 .setNegativeButton("Close", null)
                 .show();
@@ -3483,6 +3614,13 @@ public final class MainActivity extends Activity {
     private void handleBarcodeResult(String code) {
         if (code == null || code.trim().isEmpty()) return;
         String clean = code.trim();
+        if (!scanDebouncer.shouldAccept(clean, System.currentTimeMillis())) return;
+
+        IdentifierEngine.ParsedScan parsed = IdentifierEngine.parseAndVerify(clean, store.getSetting("tenant_id", "LOCAL"));
+        if (parsed.crossTenantBlocked) {
+            toast(parsed.error);
+            return;
+        }
         try (Cursor c = store.getProductByQrCodeOrBarcode(clean)) {
             if (c != null && c.moveToFirst()) {
                 long pid = c.getLong(0);

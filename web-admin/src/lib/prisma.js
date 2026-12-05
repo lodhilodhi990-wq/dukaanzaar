@@ -32,6 +32,9 @@ export async function withTenantContext(tenantId, fn) {
 export function handleApiError(res, err, fallbackMessage = 'Internal server error') {
   const code = err?.code || '';
   const msg = String(err?.message || '');
+  if (err?.statusCode && err.statusCode >= 400 && err.statusCode < 600) {
+    return res.status(err.statusCode).json({ error: msg || fallbackMessage });
+  }
   if (
     code === 'P1001' ||
     code === 'P1002' ||

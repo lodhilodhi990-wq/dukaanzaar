@@ -50,6 +50,9 @@ const MENU_ITEMS = [
   { id: 'ai_agent', label: 'WhatsApp QR & Worker', icon: '🤖' },
   { id: 'whatsapp', label: 'WhatsApp Rent Alerts', icon: '💬' },
   { id: 'support', label: 'Support Tickets', icon: '🎫' },
+  { id: 'taxonomy', label: 'Categories & Types (25×175)', icon: '🗂️' },
+  { id: 'catalogue', label: 'Universal Catalogue & AI Review', icon: '📚' },
+  { id: 'devices', label: 'POS Devices & Sync Health', icon: '📱' },
   { id: 'modes', label: 'Business Modes (7)', icon: '🧩' },
   { id: 'logs', label: 'Platform Audit Logs', icon: '📜' }
 ];
@@ -99,13 +102,24 @@ function SaasDashboard({ user, signOutUser }) {
   const [connectedPhone, setConnectedPhone] = useState(null);
   const [gatewayError, setGatewayError] = useState('');
   const [salesWhatsapp, setSalesWhatsapp] = useState('+923001234567');
+  const [catList, setCatList] = useState([]);
+  const [btList, setBtList] = useState([]);
+  const [newBt, setNewBt] = useState({ categoryId: 'CAT-01', name: '', defaultUnits: 'pcs,pack', enabledModules: 'GROCERY' });
+  const [newGlobalProd, setNewGlobalProd] = useState({ name: '', brand: '', categoryCode: 'CAT-01', defaultUnit: 'pcs' });
 
   const loadSaas = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const res = await apiFetch(`${getSaasApiOrigin()}/api/admin/saas`);
+      const origin = getSaasApiOrigin();
+      const [res, catRes, btRes] = await Promise.all([
+        apiFetch(`${origin}/api/admin/saas`),
+        apiFetch(`${origin}/api/business/categories`).catch(() => ({ categories: [] })),
+        apiFetch(`${origin}/api/business/types`).catch(() => ({ types: [] }))
+      ]);
       setData(res);
+      setCatList(catRes.categories || []);
+      setBtList(btRes.types || []);
       const map = {};
       for (const p of res.plans || []) {
         map[p.code] = { ...p };
@@ -456,6 +470,114 @@ function SaasDashboard({ user, signOutUser }) {
                     {tk.status !== 'RESOLVED' && (
                       <button onClick={() => runAdminAction('UPDATE_SUPPORT_TICKET', { ticketId: tk.id, status: 'RESOLVED' }, 'Ticket resolved.')} style={{ ...btnPrimary, background: '#10b981', padding: '4px 10px', fontSize: '11px' }}>Resolve</button>
                     )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {activeTab === 'taxonomy' && (
+              <div style={{ display: 'grid', gap: '16px' }}>
+                <div style={cardStyle}>
+                  <h3 style={{ marginTop: 0 }}>Add or Update Selectable Business Type (Live Without APK Rebuild)</h3>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setError('');
+                      try {
+                        await apiFetch(`${getSaasApiOrigin()}/api/business/types`, {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            categoryId: newBt.categoryId,
+                            name: newBt.name,
+                            defaultUnits: newBt.defaultUnits.split(',').map((s) => s.trim()).filter(Boolean),
+                            enabledModules: newBt.enabledModules.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)
+                          })
+                        });
+                        setBanner(`Business type "${newBt.name}" saved & synced live!`);
+                        setNewBt({ ...newBt, name: '' });
+                        await loadSaas();
+                      } catch (err) { setError(err.message); }
+                    }}
+                    style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+                  >
+                    <select value={newBt.categoryId} onChange={(e) => setNewBt({ ...newBt, categoryId: e.target.value })} style={inputStyle}>
+                      {catList.map((c) => <option key={c.code} value={c.code}>{c.icon} {c.code} — {c.name}</option>)}
+                    </select>
+                    <input placeholder="Business Type Name *" value={newBt.name} onChange={(e) => setNewBt({ ...newBt, name: e.target.value })} required style={inputStyle} />
+                    <input placeholder="Default Units (comma)" value={newBt.defaultUnits} onChange={(e) => setNewBt({ ...newBt, defaultUnits: e.target.value })} style={inputStyle} />
+                    <input placeholder="Modules (e.g. GROCERY,DIGITAL_SERVICES)" value={newBt.enabledModules} onChange={(e) => setNewBt({ ...newBt, enabledModules: e.target.value })} style={inputStyle} />
+                    <button type="submit" style={btnPrimary}>Save Business Type</button>
+                  </form>
+                </div>
+                <div style={cardStyle}>
+                  <h3 style={{ marginTop: 0 }}>Database-Driven Categories ({catList.length}) & Business Types ({btList.length})</h3>
+                  <div style={{ maxHeight: '380px', overflowY: 'auto' }}>
+                    {btList.map((bt) => (
+                      <div key={bt.id} style={{ padding: '7px 0', borderBottom: '1px solid #e2e8f0', fontSize: '13px', display: 'flex', justifyContent: 'space-between' }}>
+                        <span><strong>{bt.name}</strong> <span style={{ color: '#64748b' }}>({bt.categoryId})</span></span>
+                        <span style={{ fontSize: '11px', color: '#0644ce' }}>{Array.isArray(bt.enabledModules) ? bt.enabledModules.join(', ') : ''}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'catalogue' && (
+              <div style={{ display: 'grid', gap: '16px' }}>
+                <div style={cardStyle}>
+                  <h3 style={{ marginTop: 0 }}>Universal Catalogue Governance (v{data.universalStats?.catalogueVersion || 1})</h3>
+                  <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', marginBottom: '12px', fontSize: '13px' }}>
+                    <span><strong>Verified Global SKUs:</strong> {(data.universalStats?.totalVerifiedProducts || 0).toLocaleString()}</span>
+                    <span><strong>Pending AI Review:</strong> {data.universalStats?.pendingReviewCount || 0}</span>
+                    <span><strong>AI Proposals Logged:</strong> {data.universalStats?.aiProposalsCount || 0}</span>
+                    <button
+                      onClick={async () => {
+                        await apiFetch(`${getSaasApiOrigin()}/api/catalogue/version`, { method: 'POST', body: JSON.stringify({ notes: 'Published via Firebase Super Admin' }) });
+                        setBanner('Published new Catalogue Version!');
+                        loadSaas();
+                      }}
+                      style={{ ...btnPrimary, background: '#10b981' }}
+                    >Publish New Catalogue Release</button>
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      runAdminAction('ADD_GLOBAL_PRODUCT', newGlobalProd, 'Verified Global SKU added!');
+                      setNewGlobalProd({ ...newGlobalProd, name: '', brand: '' });
+                    }}
+                    style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+                  >
+                    <input placeholder="Verified Product Name *" value={newGlobalProd.name} onChange={(e) => setNewGlobalProd({ ...newGlobalProd, name: e.target.value })} required style={inputStyle} />
+                    <input placeholder="Brand" value={newGlobalProd.brand} onChange={(e) => setNewGlobalProd({ ...newGlobalProd, brand: e.target.value })} style={inputStyle} />
+                    <select value={newGlobalProd.categoryCode} onChange={(e) => setNewGlobalProd({ ...newGlobalProd, categoryCode: e.target.value })} style={inputStyle}>
+                      {catList.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+                    </select>
+                    <button type="submit" style={btnPrimary}>+ Add Global SKU</button>
+                  </form>
+                </div>
+                <div style={cardStyle}>
+                  <h3 style={{ marginTop: 0 }}>Pending AI-Suggested Global Products ({(data.pendingGlobalProducts || []).length})</h3>
+                  {(data.pendingGlobalProducts || []).length === 0 ? <p style={{ fontSize: '13px', color: '#64748b' }}>No pending AI catalogue submissions.</p> : (data.pendingGlobalProducts || []).map((gp) => (
+                    <div key={gp.id} style={{ padding: '8px 0', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span><strong>{gp.name}</strong> ({gp.categoryCode})</span>
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <button onClick={() => runAdminAction('REVIEW_GLOBAL_PRODUCT', { productId: gp.id, decision: 'VERIFIED' }, 'Approved!')} style={{ ...btnPrimary, background: '#10b981', padding: '4px 10px' }}>Approve</button>
+                        <button onClick={() => runAdminAction('REVIEW_GLOBAL_PRODUCT', { productId: gp.id, decision: 'REJECTED' }, 'Rejected.')} style={{ ...btnPrimary, background: '#ef4444', padding: '4px 10px' }}>Reject</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'devices' && (
+              <div style={cardStyle}>
+                <h3 style={{ marginTop: 0 }}>Registered POS Devices & Sync Health ({(data.devices || []).length})</h3>
+                {(data.devices || []).length === 0 ? <p style={{ fontSize: '13px', color: '#64748b' }}>No active device heartbeats recorded yet.</p> : (data.devices || []).map((d) => (
+                  <div key={d.id} style={{ padding: '8px 0', borderBottom: '1px solid #e2e8f0', fontSize: '13px', display: 'flex', justifyContent: 'space-between' }}>
+                    <span><strong>{d.deviceName}</strong> ({d.platform}) — {d.tenant?.name || d.tenantId}</span>
+                    <span style={{ color: '#059669' }}>{d.active ? 'ACTIVE' : 'INACTIVE'} • {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : 'Never'}</span>
                   </div>
                 ))}
               </div>

@@ -289,7 +289,7 @@ test('WhatsApp scheduler enforces opt-out, settlement skip, deduplication, rate 
     }, r4);
     assert.equal(r4.statusCode, 429);
 
-    // 5. Unconfigured live provider returns 503 UNCONFIGURED (never fakes SENT)
+    // 5. Unconfigured live provider returns DIRECT_WA_LINK fallback (never fakes SENT)
     prisma.whatsAppMessageLog.count = async () => 0;
     delete process.env.WHATSAPP_API_TOKEN;
     delete process.env.WHATSAPP_PHONE_NUMBER_ID;
@@ -300,8 +300,10 @@ test('WhatsApp scheduler enforces opt-out, settlement skip, deduplication, rate 
       headers: { authorization: `Bearer ${token}` },
       body: { jobType: 'CUSTOMER_UDHAAR_REMINDER', recipient: '03001234567', amountDue: 50000 }
     }, r5);
-    assert.equal(r5.statusCode, 503);
-    assert.equal(r5.body.provider, 'UNCONFIGURED');
+    assert.equal(r5.statusCode, 200);
+    assert.notEqual(r5.body.status, 'SENT');
+    assert.equal(r5.body.provider, 'DIRECT_WA_LINK');
+    assert.ok(String(r5.body.waUrl || '').startsWith('https://wa.me/'));
 
     // 6. Webhook challenge verification
     const w1 = mockRes();

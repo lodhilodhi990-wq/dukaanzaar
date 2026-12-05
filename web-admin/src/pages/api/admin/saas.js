@@ -80,8 +80,37 @@ export default async function handler(req, res) {
         (t) => t.status === 'TRIAL' && t.trialEndsAt && new Date(t.trialEndsAt) <= now
       ).length;
 
+      const [
+        totalCategories,
+        totalBusinessTypes,
+        totalVerifiedProducts,
+        pendingGlobalProducts,
+        latestCatalogueVersion,
+        devices,
+        aiProposalsCount
+      ] = await Promise.all([
+        prisma.businessCategory.count({ where: { active: true } }),
+        prisma.businessType.count({ where: { active: true } }),
+        prisma.globalProduct.count({ where: { verificationStatus: 'VERIFIED' } }),
+        prisma.globalProduct.findMany({ where: { verificationStatus: 'PENDING_REVIEW' }, orderBy: { createdAt: 'desc' }, take: 50 }),
+        prisma.catalogueVersion.findFirst({ orderBy: { version: 'desc' } }),
+        prisma.device.findMany({ include: { tenant: { select: { name: true } } }, orderBy: { lastSeenAt: 'desc' }, take: 100 }),
+        prisma.aiProposal.count()
+      ]);
+
       return res.status(200).json({
         businessModes: BUSINESS_MODES,
+        universalStats: {
+          totalCategories,
+          totalBusinessTypes,
+          totalVerifiedProducts,
+          pendingReviewCount: pendingGlobalProducts.length,
+          catalogueVersion: latestCatalogueVersion?.version || 1,
+          activeDevices: devices.length,
+          aiProposalsCount
+        },
+        pendingGlobalProducts,
+        devices,
         revenue: {
           revenueCollectedPkr,
           activeMonthlyRecurringPkr,
@@ -303,6 +332,52 @@ export default async function handler(req, res) {
           }
         });
         return res.status(200).json({ ok: true, ticket });
+      }
+
+      if (action === 'REVIEW_GLOBAL_PRODUCT') {
+        const productId = String(data.productId || '');
+        const decision = String(data.decision || 'VERIFIED'); // VERIFIED | REJECTED
+        if (!productId || !['VERIFIED', 'REJECTED'].includes(decision)) {
+          return res.status(400).json({ error: 'Valid productId and decision (VERIFIED|REJECTED) required' });
+        }
+        const gp = await prisma.globalProduct.update({
+          where: { id: productId },
+          data: {
+            verificationStatus: decision,
+            ...(data.name ? { name: String(data.name).trim() } : {})
+          }
+        });
+        await prisma.auditLog.create({
+          data: { actorEmail: actor, action: `GLOBAL_PRODUCT_${decision}`, target: `${gp.globalSku} (${gp.name})` }
+        });
+        return res.status(200).json({ ok: true, globalProduct: gp });
+      }
+
+      if (action === 'ADD_GLOBAL_PRODUCT') {
+        const cleanName = String(data.name || '').trim();
+        const catCode = String(data.categoryCode || 'CAT-01');
+        if (!cleanName) return res.status(400).json({ error: 'Product name required' });
+        const sku = `DZ-ADM-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+        const gp = await prisma.globalProduct.create({
+          data: {
+            id: sku,
+            globalSku: sku,
+            name: cleanName,
+            brand: data.brand ? String(data.brand) : null,
+            model: data.model ? String(data.model) : null,
+            categoryCode: catCode,
+            productCategory: data.productCategory || catCode,
+            businessTypeIds: Array.isArray(data.businessTypeIds) ? data.businessTypeIds : [],
+            defaultUnit: data.defaultUnit || 'pcs',
+            searchKeywords: [cleanName, data.brand, data.model].filter(Boolean).join(' ').toLowerCase(),
+            dataSource: 'SUPER_ADMIN_ADDED',
+            verificationStatus: 'VERIFIED'
+          }
+        });
+        await prisma.auditLog.create({
+          data: { actorEmail: actor, action: 'GLOBAL_PRODUCT_ADDED', target: `${gp.globalSku} (${gp.name})` }
+        });
+        return res.status(200).json({ ok: true, globalProduct: gp });
       }
 
       return res.status(400).json({ error: `Unsupported admin action: ${action}` });

@@ -176,6 +176,69 @@ export default async function handler(req, res) {
             }
           });
         }
+      } else if (String(eventType).toUpperCase() === 'PRODUCT_UPSERT') {
+        const pname = String(payload.name || '').trim();
+        if (pname) {
+          const vSku = String(payload.sku_barcode || payload.sku || `DZ-SYNC-${String(opId).slice(-6).toUpperCase()}`);
+          const existingProd = await tx.product.findFirst({
+            where: { tenantId, name: pname },
+            include: { variants: true }
+          });
+          if (!existingProd) {
+            await tx.product.create({
+              data: {
+                tenantId,
+                name: pname,
+                brand: payload.brand || null,
+                model: payload.model || null,
+                category: payload.category || null,
+                businessTypeId: payload.business_type_id || null,
+                variants: {
+                  create: {
+                    name: payload.variant_name || 'Standard',
+                    skuBarcode: vSku,
+                    qrPayload: payload.qr_code || payload.qr_payload || null,
+                    barcodeCode128: vSku,
+                    price: Math.max(0, Number(payload.price || 0)),
+                    cost: Math.max(0, Number(payload.cost || 0)),
+                    basis: Math.max(1, Number(payload.basis || 1)),
+                    unit: payload.unit || 'pcs',
+                    quantity: Math.max(0, Number(payload.qty || 0))
+                  }
+                }
+              }
+            });
+          } else if (existingProd.variants[0]) {
+            await tx.variant.update({
+              where: { id: existingProd.variants[0].id },
+              data: {
+                price: Math.max(0, Number(payload.price ?? existingProd.variants[0].price)),
+                cost: Math.max(0, Number(payload.cost ?? existingProd.variants[0].cost)),
+                quantity: Math.max(0, Number(payload.qty ?? existingProd.variants[0].quantity)),
+                version: { increment: 1 }
+              }
+            });
+          }
+        }
+      } else if (String(eventType).toUpperCase() === 'DEVICE_HEARTBEAT' && payload.device_key) {
+        await tx.device.upsert({
+          where: { deviceKey: String(payload.device_key) },
+          update: {
+            lastSeenAt: new Date(),
+            lastSyncCursor: payload.last_sync_cursor || null,
+            deviceName: payload.device_name || 'POS Terminal',
+            platform: payload.platform || 'ANDROID'
+          },
+          create: {
+            tenantId,
+            branchId: branchId || null,
+            deviceKey: String(payload.device_key),
+            deviceName: payload.device_name || 'POS Terminal',
+            platform: payload.platform || 'ANDROID',
+            lastSyncCursor: payload.last_sync_cursor || null,
+            lastSeenAt: new Date()
+          }
+        });
       }
 
       await tx.outboxEvent.create({
