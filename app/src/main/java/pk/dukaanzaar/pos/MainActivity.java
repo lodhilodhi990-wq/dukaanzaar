@@ -2517,7 +2517,7 @@ public final class MainActivity extends Activity {
         duplicateAlert.setBackground(drawable(0xfffffbe2, dp(6)));
         layout.addView(duplicateAlert);
 
-        EditText variantIn = field(layout, "Variant (e.g. 1m, Type-C, 500g)", 1);
+        EditText variantIn = field(layout, "Variant (e.g. 1m, Type-C, 20W, 500g)", 1);
 
         String mode = store.getSetting("business_mode", "TECH").toUpperCase();
         boolean allowGrams = mode.contains("GENERAL") || mode.contains("BAKERY");
@@ -2525,27 +2525,66 @@ public final class MainActivity extends Activity {
         LinearLayout variantChips = new LinearLayout(this);
         variantChips.setOrientation(LinearLayout.HORIZONTAL);
         variantChips.setPadding(0, 0, 0, dp(6));
-
-        String[] chips;
-        if (mode.contains("TECH") || mode.contains("MOBILE")) {
-            chips = new String[]{"Type-C", "Micro USB", "iPhone", "1m", "20W PD"};
-        } else if (mode.contains("MEDICAL") || mode.contains("PHARMACY")) {
-            chips = new String[]{"10 Tablets", "Syrup 120ml", "Strip", "20g"};
-        } else if (mode.contains("GARMENT") || mode.contains("FASHION")) {
-            chips = new String[]{"S", "M", "L", "XL", "XXL"};
-        } else {
-            chips = new String[]{"1kg", "500g", "250g", "1L", "Pack"};
-        }
-
-        for (String c : chips) {
-            Button chipBtn = createSmallButton(c, DEEP_BLUE, () -> {
-                String cur = variantIn.getText().toString().trim();
-                if (cur.isEmpty()) variantIn.setText(c);
-                else variantIn.setText(cur + " " + c);
-            });
-            variantChips.addView(chipBtn);
-        }
         layout.addView(variantChips);
+
+        Runnable updateDynamicVariantChips = () -> {
+            variantChips.removeAllViews();
+            String typedName = nameIn.getText().toString().trim().toLowerCase();
+            List<String> dynamicChips = new ArrayList<>();
+
+            if (!typedName.isEmpty()) {
+                try (Cursor c = store.getReadableDatabase().rawQuery(
+                        "SELECT DISTINCT variant_name FROM products WHERE name LIKE ? AND variant_name IS NOT NULL AND variant_name != ''",
+                        new String[]{"%" + typedName + "%"})) {
+                    while (c.moveToNext()) {
+                        String v = c.getString(0);
+                        if (v != null && !v.trim().isEmpty() && !dynamicChips.contains(v.trim())) {
+                            dynamicChips.add(v.trim());
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+
+            if (typedName.contains("charger") || typedName.contains("adapter")) {
+                Collections.addAll(dynamicChips, "20W PD", "33W Fast", "65W GaN", "Dual Port", "18W QC");
+            } else if (typedName.contains("cable") || typedName.contains("lead")) {
+                Collections.addAll(dynamicChips, "Type-C", "Micro USB", "iPhone", "1m", "2m");
+            } else if (typedName.contains("earbud") || typedName.contains("handsfree") || typedName.contains("headphone") || typedName.contains("speaker")) {
+                Collections.addAll(dynamicChips, "Wireless TWS", "Heavy Bass", "3.5mm Jack", "10W Portable");
+            } else if (typedName.contains("glass") || typedName.contains("cover") || typedName.contains("protector")) {
+                Collections.addAll(dynamicChips, "9D Curved", "Privacy Glass", "Matte Finish", "Silicon Soft");
+            } else if (typedName.contains("book") || typedName.contains("register") || typedName.contains("pen")) {
+                Collections.addAll(dynamicChips, "Hardcover", "Paperback", "A4 Size", "Pack of 10");
+            } else if (typedName.contains("milk") || typedName.contains("oil") || typedName.contains("tea") || typedName.contains("ghee") || typedName.contains("rice") || typedName.contains("sugar")) {
+                Collections.addAll(dynamicChips, "1 Litre", "1kg", "500g", "250g", "Family Pack");
+            } else if (typedName.contains("tab") || typedName.contains("syrup") || typedName.contains("capsule")) {
+                Collections.addAll(dynamicChips, "10 Tablets", "Syrup 120ml", "100mg", "Strip");
+            } else {
+                if (mode.contains("TECH") || mode.contains("MOBILE")) {
+                    Collections.addAll(dynamicChips, "Standard", "Type-C", "20W", "Black", "White");
+                } else if (mode.contains("MEDICAL")) {
+                    Collections.addAll(dynamicChips, "10 Tablets", "Syrup 120ml", "Strip");
+                } else if (mode.contains("GARMENT")) {
+                    Collections.addAll(dynamicChips, "Small (S)", "Medium (M)", "Large (L)", "XL");
+                } else {
+                    Collections.addAll(dynamicChips, "1kg", "500g", "1L", "Pack");
+                }
+            }
+
+            int chipCount = 0;
+            for (String chipText : dynamicChips) {
+                if (chipCount >= 5) break;
+                chipCount++;
+                Button chipBtn = createSmallButton(chipText, DEEP_BLUE, () -> {
+                    String cur = variantIn.getText().toString().trim();
+                    if (cur.isEmpty()) variantIn.setText(chipText);
+                    else if (!cur.contains(chipText)) variantIn.setText(cur + " " + chipText);
+                });
+                variantChips.addView(chipBtn);
+            }
+        };
+
+        updateDynamicVariantChips.run();
 
         EditText skuIn = field(layout, "SKU / Barcode / QR ID", 1);
         EditText priceIn = field(layout, "Sale Price (Rs)", 8194);
@@ -2586,14 +2625,17 @@ public final class MainActivity extends Activity {
             if (selected != null) {
                 if (priceIn.getText().toString().isEmpty()) priceIn.setText("450");
                 if (costIn.getText().toString().isEmpty()) costIn.setText("320");
-                if (variantIn.getText().toString().isEmpty()) variantIn.setText("Standard");
                 checkExisting.run();
+                updateDynamicVariantChips.run();
             }
         });
 
         nameIn.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { checkExisting.run(); }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                checkExisting.run();
+                updateDynamicVariantChips.run();
+            }
             @Override public void afterTextChanged(Editable s) {}
         });
 
