@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
 import {
   offlineSearchAutocomplete,
   offlineResolveScanCode,
@@ -25,10 +26,14 @@ export default function PosTerminalPanel({
   const [scanCode, setScanCode] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [highlightIdx, setHighlightIdx] = useState(0);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [viewMode, setViewMode] = useState('GRID'); // GRID | LIST
   const [selectedCartIdx, setSelectedCartIdx] = useState(0);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraError, setCameraError] = useState('');
+  const [cashReceived, setCashReceived] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [lastReceipt, setLastReceipt] = useState(null);
   const videoRef = useRef(null);
@@ -52,35 +57,53 @@ export default function PosTerminalPanel({
     );
   };
 
-  // Debounced 2-character autocomplete
+  // Debounced 2-character search (local inventory + scoped universal lookup)
   useEffect(() => {
     const q = searchQuery.trim();
     if (q.length < 2) {
       setSuggestions([]);
+      setSearching(false);
       return;
     }
     let cancelled = false;
+    setSearching(true);
     const timer = setTimeout(async () => {
       try {
         if (isOnline) {
           const res = await apiFetch(`/api/catalogue/search?q=${encodeURIComponent(q)}&limit=12`);
-          if (!cancelled) setSuggestions(res.suggestions || []);
+          if (!cancelled) {
+            setSuggestions(res.suggestions || []);
+            setHighlightIdx(0);
+          }
         } else {
           const local = await offlineSearchAutocomplete(q, shop?.businessTypeId, shop?.enabledModules || [], 12);
-          if (!cancelled) setSuggestions(local);
+          if (!cancelled) {
+            setSuggestions(local);
+            setHighlightIdx(0);
+          }
         }
       } catch {
         const local = await offlineSearchAutocomplete(q, shop?.businessTypeId, shop?.enabledModules || [], 12);
-        if (!cancelled) setSuggestions(local);
+        if (!cancelled) {
+          setSuggestions(local);
+          setHighlightIdx(0);
+        }
+      } finally {
+        if (!cancelled) setSearching(false);
       }
-    }, 110);
+    }, 100);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [searchQuery, isOnline, shop?.businessTypeId]);
+  }, [searchQuery, isOnline, shop?.businessTypeId, apiFetch]);
 
   const addItemToCart = (item) => {
+    // Only shop products with a valid saved price can be billed directly; global unpriced templates prompt quick price/add
+    if (item.source === 'GLOBAL_CATALOGUE' && (item.suggestedPrice === null || item.suggestedPrice === undefined)) {
+      notify(`"${item.name}" is not in shop stock yet — open Add Product to set your selling price & stock.`, 'danger');
+      return;
+    }
     const unitPrice = Number(item.price ?? item.suggestedPrice ?? 0);
     const unitCost = Number(item.cost ?? item.suggestedCost ?? 0);
     updateCurrentBill((b) => {
@@ -88,8 +111,7 @@ export default function PosTerminalPanel({
         (x) => (item.variantId && x.variantId === item.variantId) || (!item.variantId && x.name === item.name)
       );
       if (idx >= 0) {
-        const nextItems = b.items.map((x, i) => (i === idx ? { ...x, qty: x.qty + 1 } : x));
-        return { ...b, items: nextItems };
+        return { ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: x.qty + 1 } : x)) };
       }
       return {
         ...b,
@@ -118,7 +140,6 @@ export default function PosTerminalPanel({
   const handleScanResolve = async (raw) => {
     const code = String(raw || '').trim();
     if (!code) return;
-    // Rapid-frame debounce (prevents duplicate line increments on optical scanners)
     const now = Date.now();
     if (lastScanRef.current.code === code && now - lastScanRef.current.ts < 900) return;
     lastScanRef.current = { code, ts: now };
@@ -132,7 +153,7 @@ export default function PosTerminalPanel({
         if (resolved?.error) throw new Error(resolved.error);
       }
       if (resolved?.isExpired) {
-        notify(`Warning: ${resolved.name} batch is EXPIRED (${String(resolved.expiryDate).slice(0, 10)})!`, 'danger');
+        notify(`Warning: ${resolved.name} batch expired (${String(resolved.expiryDate).slice(0, 10)})!`, 'danger');
         return;
       }
       addItemToCart(resolved);
@@ -144,7 +165,6 @@ export default function PosTerminalPanel({
     }
   };
 
-  // Optional Webcam BarcodeDetector scanner (Chrome / Edge Windows)
   useEffect(() => {
     if (!cameraOpen) return;
     let stream = null;
@@ -171,7 +191,7 @@ export default function PosTerminalPanel({
           };
           tick();
         } else {
-          setCameraError('Browser BarcodeDetector unavailable; use USB/Bluetooth scanner or paste code above.');
+          setCameraError('Browser BarcodeDetector unavailable; use USB scanner or paste code.');
         }
       } catch (e) {
         setCameraError(e.message || 'Camera permission denied');
@@ -189,6 +209,8 @@ export default function PosTerminalPanel({
     0
   );
   const grandTotal = Math.max(0, subtotal - Number(currentBill.discount || 0));
+  const numericReceived = Number(cashReceived || 0);
+  const changeDue = cashReceived !== '' && numericReceived >= grandTotal ? numericReceived - grandTotal : 0;
 
   const completeCheckout = async () => {
     if (currentBill.items.length === 0) {
@@ -216,25 +238,15 @@ export default function PosTerminalPanel({
     try {
       if (isOnline) {
         const res = await apiFetch('/api/checkout', { method: 'POST', body: payload });
-        setLastReceipt({
-          id: res.sale?.id,
-          total: grandTotal,
-          items: currentBill.items,
-          url: res.publicBillUrl,
-          offline: false
-        });
+        setLastReceipt({ id: res.sale?.id, total: grandTotal, items: currentBill.items, url: res.publicBillUrl, offline: false });
         notify(`Bill completed! ${shop?.currency || 'PKR'} ${grandTotal.toLocaleString()}`, 'success');
         await onReloadAll();
       } else {
         await enqueueOfflineOperation('SALE', '/api/checkout', 'POST', payload);
-        setLastReceipt({
-          id: opId,
-          total: grandTotal,
-          items: currentBill.items,
-          offline: true
-        });
+        setLastReceipt({ id: opId, total: grandTotal, items: currentBill.items, offline: true });
         notify(`Saved Offline (${opId}). Will auto-sync on reconnect.`, 'success');
       }
+      setCashReceived('');
       updateCurrentBill((b) => ({ ...b, items: [], discount: 0, note: '' }));
     } catch (e) {
       notify(e.message || 'Checkout failed', 'danger');
@@ -243,7 +255,6 @@ export default function PosTerminalPanel({
     }
   };
 
-  // Listen for F8/F9 shortcut events emitted by WebPosShell
   useEffect(() => {
     const onCompleteTrigger = () => completeCheckout();
     const onQtyDelta = (e) => {
@@ -263,133 +274,215 @@ export default function PosTerminalPanel({
     };
   });
 
-  const categories = ['ALL', ...new Set(products.map((p) => p.category || 'General').filter(Boolean))];
-  const filteredProducts = products.filter(
-    (p) => !p.archived && (categoryFilter === 'ALL' || (p.category || 'General') === categoryFilter)
-  );
+  // Dynamic categories purely from actual shop inventory (no empty permanent side panel!)
+  const dynamicCategories = ['ALL', ...new Set(products.filter((p) => !p.archived).map((p) => p.category).filter(Boolean))];
+  const visibleProducts = products.filter((p) => {
+    if (p.archived) return false;
+    if (categoryFilter !== 'ALL' && (p.category || 'Uncategorized') !== categoryFilter) return false;
+    if (searchQuery.trim().length >= 2) {
+      const qL = searchQuery.toLowerCase();
+      const hit = `${p.name} ${p.brand || ''} ${p.model || ''} ${p.variants?.[0]?.skuBarcode || ''}`.toLowerCase();
+      return hit.includes(qL);
+    }
+    return true;
+  });
+
+  const handleSearchKeyDown = (e) => {
+    if (suggestions.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlightIdx((i) => Math.min(suggestions.length - 1, i + 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlightIdx((i) => Math.max(0, i - 1));
+    } else if (e.key === 'Enter' && suggestions[highlightIdx]) {
+      e.preventDefault();
+      addItemToCart(suggestions[highlightIdx]);
+    } else if (e.key === 'Escape') {
+      setSuggestions([]);
+    }
+  };
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '210px minmax(0, 1fr) 390px', gap: '12px', height: 'calc(100vh - 82px)' }}>
-      {/* Left Pane: Categories & Active Business Modules */}
-      <aside style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 12, overflowY: 'auto' }}>
-        <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: theme.muted, marginBottom: 8 }}>Categories</div>
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            onClick={() => setCategoryFilter(cat)}
-            style={{
-              width: '100%', textAlign: 'left', padding: '8px 10px', marginBottom: 4, borderRadius: 8, border: 'none', cursor: 'pointer',
-              background: categoryFilter === cat ? theme.primary : 'transparent',
-              color: categoryFilter === cat ? '#fff' : theme.text,
-              fontWeight: categoryFilter === cat ? 700 : 500, fontSize: 13
-            }}
-          >
-            {cat}
-          </button>
-        ))}
-
-        <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', color: theme.muted, margin: '14px 0 6px' }}>Enabled Modules</div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-          {(shop?.enabledModules || []).map((m) => (
-            <span key={m} style={{ fontSize: 11, padding: '3px 7px', borderRadius: 99, background: theme.surfaceAlt, color: theme.text, fontWeight: 600 }}>{m}</span>
-          ))}
-        </div>
-      </aside>
-
-      {/* Center Pane: Scan Input + 2-Char Autocomplete + Quick Product Cards */}
-      <main style={{ display: 'flex', flexDirection: 'column', gap: 10, minHeight: 0 }}>
-        <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 12, display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8 }}>
-          <form onSubmit={(e) => { e.preventDefault(); handleScanResolve(scanCode); }}>
+    <div className="dz-pos-workspace">
+      {/* Region B: Flexible Product Workspace */}
+      <div className="dz-product-workspace">
+        {/* Responsive Search & Scanner Toolbar */}
+        <div className="dz-pos-toolbar" style={{ background: theme.surface, border: `1px solid ${theme.border}` }}>
+          <form className="dz-scan-box" onSubmit={(e) => { e.preventDefault(); handleScanResolve(scanCode); }}>
             <input
               ref={scanInputRef}
               value={scanCode}
               onChange={(e) => setScanCode(e.target.value)}
               placeholder={strings.scanPlaceholder}
-              style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: `2px solid ${theme.action}`, background: theme.bg, color: theme.text, fontSize: 14, boxSizing: 'border-box' }}
+              aria-label="Scan barcode or QR"
+              style={{ width: '100%', padding: '9px 11px', borderRadius: 8, border: `2px solid ${theme.action}`, background: theme.bg, color: theme.text, fontSize: 13 }}
             />
           </form>
 
-          <div style={{ position: 'relative' }}>
+          <div className="dz-search-box">
             <input
               ref={searchInputRef}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
               placeholder={strings.searchPlaceholder}
-              style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, fontSize: 14, boxSizing: 'border-box' }}
+              aria-label="Search shop inventory"
+              style={{ width: '100%', padding: '9px 11px', borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, fontSize: 13 }}
             />
-            {suggestions.length > 0 && (
-              <div style={{ position: 'absolute', left: 0, right: 0, top: '105%', zIndex: 40, background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 10, boxShadow: '0 14px 28px rgba(0,0,0,0.2)', maxHeight: 320, overflowY: 'auto' }}>
+            {searchQuery.trim().length >= 2 && (searching || suggestions.length > 0) && (
+              <div style={{ position: 'absolute', left: 0, right: 0, top: '106%', zIndex: 40, background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 10, boxShadow: '0 14px 28px rgba(0,0,0,0.22)', maxHeight: 280, overflowY: 'auto' }}>
+                {searching && suggestions.length === 0 && (
+                  <div style={{ padding: 10, fontSize: 12, color: theme.muted }}>Searching inventory...</div>
+                )}
                 {suggestions.map((s, idx) => (
                   <button
                     key={`${s.globalSku || s.variantId}-${idx}`}
                     type="button"
                     onClick={() => addItemToCart(s)}
-                    style={{ width: '100%', padding: '9px 12px', border: 'none', borderBottom: `1px solid ${theme.border}`, background: 'transparent', color: theme.text, textAlign: 'left', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                    style={{
+                      width: '100%', padding: '9px 12px', border: 'none', borderBottom: `1px solid ${theme.border}`,
+                      background: idx === highlightIdx ? theme.surfaceAlt : 'transparent',
+                      color: theme.text, textAlign: 'left', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8
+                    }}
                   >
-                    <div>
+                    <div style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 700, fontSize: 13 }}>{s.name} {s.variantName ? `• ${s.variantName}` : ''}</div>
                       <div style={{ fontSize: 11, color: theme.muted }}>
-                        {s.source === 'MERCHANT' ? `In Stock: ${s.currentQty} ${s.defaultUnit}` : `Universal Template (${s.categoryName || 'Catalogue'})`}
+                        {s.source === 'MERCHANT' ? `In Stock: ${s.currentQty} ${s.defaultUnit}` : 'Universal Template (Add via Add Product)'}
                       </div>
                     </div>
-                    <strong style={{ color: theme.success, fontSize: 13 }}>{shop?.currency || 'PKR'} {s.suggestedPrice}</strong>
+                    <strong style={{ color: s.source === 'MERCHANT' ? theme.success : theme.muted, fontSize: 12, flexShrink: 0 }}>
+                      {s.source === 'MERCHANT' ? `${shop?.currency || 'PKR'} ${s.suggestedPrice}` : 'Set Price'}
+                    </strong>
                   </button>
                 ))}
               </div>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => { setCameraError(''); setCameraOpen((v) => !v); }}
-            style={{ padding: '0 14px', borderRadius: 8, border: 'none', background: cameraOpen ? theme.danger : theme.primary, color: '#fff', fontWeight: 700, cursor: 'pointer' }}
-          >
-            {cameraOpen ? 'Close Cam' : '📷 Camera Scan'}
-          </button>
+          <div className="dz-toolbar-actions">
+            <button
+              type="button"
+              data-testid="camera-scan-btn"
+              onClick={() => { setCameraError(''); setCameraOpen((v) => !v); }}
+              title="Open Camera Scanner"
+              style={{ padding: '9px 12px', borderRadius: 8, border: 'none', background: cameraOpen ? theme.danger : theme.primary, color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 13, whiteSpace: 'nowrap' }}
+            >
+              {cameraOpen ? 'Close Cam' : '📷 Scan'}
+            </button>
+            <Link
+              href="/pos/ai"
+              title="AI Entry Assistant"
+              style={{ padding: '9px 11px', borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.surfaceAlt, color: theme.text, fontWeight: 700, textDecoration: 'none', fontSize: 13, whiteSpace: 'nowrap' }}
+            >
+              🤖 AI
+            </Link>
+            <button
+              type="button"
+              onClick={() => setViewMode((v) => (v === 'GRID' ? 'LIST' : 'GRID'))}
+              title="Toggle Grid / List View"
+              style={{ padding: '9px 10px', borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, cursor: 'pointer', fontSize: 13 }}
+            >
+              {viewMode === 'GRID' ? '☰' : '⊞'}
+            </button>
+          </div>
         </div>
 
         {cameraOpen && (
           <div style={{ background: '#000', borderRadius: 10, padding: 8, textAlign: 'center', color: '#fff' }}>
-            <video ref={videoRef} style={{ maxHeight: 170, borderRadius: 8 }} muted playsInline />
+            <video ref={videoRef} style={{ maxHeight: 165, borderRadius: 8 }} muted playsInline />
             {cameraError && <div style={{ color: '#fca5a5', fontSize: 12, marginTop: 4 }}>{cameraError}</div>}
           </div>
         )}
 
-        <div style={{ flex: 1, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: 10, alignContent: 'start' }}>
-          {filteredProducts.map((p) => {
-            const v = (p.variants || [])[0] || {};
-            const qty = Number(v.quantity ?? 0);
-            return (
-              <div
-                key={p.id}
-                onClick={() => addItemToCart({
-                  productId: p.id, variantId: v.id, name: p.name, variantName: v.name, sku: v.skuBarcode,
-                  price: v.price || 0, cost: v.cost || 0, basis: v.basis || 1, unit: v.unit || 'pcs'
-                })}
-                style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 10, padding: 11, cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: 96 }}
-              >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 13, color: theme.text, marginBottom: 3 }}>{p.name}</div>
-                  <div style={{ fontSize: 11, color: theme.muted }}>{p.brand || p.category || 'Item'} {v.name && v.name !== 'Standard' ? `• ${v.name}` : ''}</div>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
-                  <span style={{ fontWeight: 800, color: theme.action, fontSize: 14 }}>{shop?.currency || 'PKR'} {v.price || 0}</span>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: qty <= (p.lowStockLimit || 5) ? theme.danger : theme.success }}>
-                    Qty: {qty}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
+        {/* Horizontal Category Chips + Enabled Modules Strip */}
+        <div className="dz-category-strip" style={{ background: theme.surface, border: `1px solid ${theme.border}` }}>
+          <span style={{ fontSize: 11, fontWeight: 800, color: theme.muted, textTransform: 'uppercase', marginRight: 4 }}>Categories:</span>
+          {dynamicCategories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              style={{
+                padding: '5px 11px', borderRadius: 99, border: `1px solid ${categoryFilter === cat ? theme.primary : theme.border}`,
+                background: categoryFilter === cat ? theme.primary : theme.bg,
+                color: categoryFilter === cat ? '#fff' : theme.text,
+                fontWeight: categoryFilter === cat ? 700 : 500, fontSize: 12, cursor: 'pointer'
+              }}
+            >
+              {cat === 'ALL' ? `All (${products.filter((p) => !p.archived).length})` : cat}
+            </button>
+          ))}
+          {(shop?.enabledModules || []).length > 0 && (
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+              {(shop.enabledModules || []).map((m) => (
+                <span key={m} style={{ fontSize: 11, padding: '3px 8px', borderRadius: 99, background: theme.surfaceAlt, color: theme.text, fontWeight: 700 }}>{m}</span>
+              ))}
+            </div>
+          )}
         </div>
-      </main>
 
-      {/* Right Pane: Multi-Held Bills Cart & Atomic Checkout */}
-      <aside style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 12, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <div style={{ display: 'flex', gap: 4, overflowX: 'auto', paddingBottom: 8, borderBottom: `1px solid ${theme.border}` }}>
+        {/* Product Grid / List or Helpful Empty State */}
+        {visibleProducts.length === 0 ? (
+          <div style={{ background: theme.surface, border: `1px dashed ${theme.border}`, borderRadius: 12, padding: '44px 20px', textAlign: 'center' }}>
+            <div style={{ fontSize: 28, marginBottom: 8 }}>📦</div>
+            <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 6 }}>No products available. Add your first product.</div>
+            <p style={{ fontSize: 13, color: theme.muted, marginBottom: 16 }}>
+              Use smart 2-character search, QR/Barcode generation, or CSV bulk import to populate your store.
+            </p>
+            <Link
+              href="/pos/products/new"
+              style={{ display: 'inline-block', padding: '10px 18px', borderRadius: 8, background: theme.primary, color: '#fff', fontWeight: 700, textDecoration: 'none', fontSize: 13 }}
+            >
+              ➕ Add First Product
+            </Link>
+          </div>
+        ) : (
+          <div className={viewMode === 'GRID' ? 'dz-product-grid' : 'dz-product-list'}>
+            {visibleProducts.map((p) => {
+              const v = (p.variants || [])[0] || {};
+              const qty = Number(v.quantity ?? 0);
+              const isLow = qty <= (p.lowStockLimit || 5);
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => addItemToCart({
+                    productId: p.id, variantId: v.id, name: p.name, variantName: v.name, sku: v.skuBarcode,
+                    price: v.price || 0, cost: v.cost || 0, basis: v.basis || 1, unit: v.unit || 'pcs'
+                  })}
+                  style={{
+                    background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 10, padding: 11, cursor: 'pointer',
+                    display: 'flex', flexDirection: viewMode === 'GRID' ? 'column' : 'row',
+                    justifyContent: 'space-between', alignItems: viewMode === 'GRID' ? 'stretch' : 'center', gap: 6
+                  }}
+                >
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 13, color: theme.text }}>{p.name}</div>
+                    <div style={{ fontSize: 11, color: theme.muted }}>
+                      {p.brand || p.category || 'Item'} {v.name && v.name !== 'Standard' ? `• ${v.name}` : ''}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <span style={{ fontWeight: 800, color: theme.action, fontSize: 14 }}>{shop?.currency || 'PKR'} {v.price || 0}</span>
+                    <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 99, background: isLow ? '#FEE2E2' : '#DCFCE7', color: isLow ? '#991B1B' : '#166534' }}>
+                      Qty: {qty}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Region C: Checkout Panel (~30-35% width on desktop, full width below on narrow viewports) */}
+      <aside className="dz-checkout-panel" style={{ background: theme.surface, border: `1px solid ${theme.border}` }}>
+        <div style={{ display: 'flex', gap: 4, overflowX: 'auto', paddingBottom: 6, borderBottom: `1px solid ${theme.border}` }}>
           {heldBills.map((b, idx) => (
             <button
               key={b.id}
+              type="button"
               onClick={() => setActiveBillIndex(idx)}
               style={{
                 padding: '5px 10px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap',
@@ -401,25 +494,24 @@ export default function PosTerminalPanel({
             </button>
           ))}
           <button
+            type="button"
             onClick={() => {
               const nextNum = heldBills.length + 1;
               setHeldBills((prev) => [...prev, { id: `BILL-${Date.now()}`, label: `Bill #${nextNum}`, items: [], discount: 0, tenderMethod: 'CASH', customerId: '', note: '' }]);
               setActiveBillIndex(heldBills.length);
             }}
-            title="Hold & New Bill (F6)"
-            style={{ padding: '5px 9px', borderRadius: 6, border: `1px dashed ${theme.action}`, background: 'transparent', color: theme.action, fontWeight: 700, cursor: 'pointer', fontSize: 12 }}
+            style={{ padding: '5px 9px', borderRadius: 6, border: `1px dashed ${theme.action}`, background: 'transparent', color: theme.action, fontWeight: 700, cursor: 'pointer', fontSize: 12, whiteSpace: 'nowrap' }}
           >
             + Hold (F6)
           </button>
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', margin: '8px 0' }}>
-          {currentBill.items.length === 0 && (
-            <div style={{ textAlign: 'center', color: theme.muted, padding: '40px 10px', fontSize: 13 }}>
-              Scan a QR/barcode or click a product card to start billing.
+        <div className="dz-cart-scroll">
+          {currentBill.items.length === 0 ? (
+            <div style={{ textAlign: 'center', color: theme.muted, padding: '28px 10px', fontSize: 13 }}>
+              Cart is empty. Scan QR/barcode or click a product card to bill.
             </div>
-          )}
-          {currentBill.items.map((it, idx) => (
+          ) : currentBill.items.map((it, idx) => (
             <div
               key={`${it.variantId || it.name}-${idx}`}
               onClick={() => setSelectedCartIdx(idx)}
@@ -429,34 +521,29 @@ export default function PosTerminalPanel({
                 border: `1px solid ${theme.border}`
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, gap: 6 }}>
                 <span>{it.name}</span>
                 <span>{shop?.currency || 'PKR'} {(it.price * it.qty).toLocaleString()}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
                 <span style={{ fontSize: 11, color: theme.muted }}>{it.price} / {it.unit}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <button
-                    onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: x.qty - 1 } : x)).filter((x) => x.qty > 0) }))}
-                    style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}
-                  >-</button>
-                  <strong style={{ minWidth: 22, textAlign: 'center', fontSize: 13 }}>{it.qty}</strong>
-                  <button
-                    onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: x.qty + 1 } : x)) }))}
-                    style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}
-                  >+</button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: x.qty - 1 } : x)).filter((x) => x.qty > 0) }))} style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}>-</button>
+                  <strong style={{ minWidth: 20, textAlign: 'center', fontSize: 13 }}>{it.qty}</strong>
+                  <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: x.qty + 1 } : x)) }))} style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}>+</button>
+                  <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.filter((_, i) => i !== idx) }))} title="Remove" style={{ width: 24, height: 24, borderRadius: 6, border: 'none', background: theme.danger, color: '#fff', cursor: 'pointer', fontWeight: 700 }}>×</button>
                 </div>
               </div>
             </div>
           ))}
         </div>
 
-        <div style={{ borderTop: `1px solid ${theme.border}`, paddingTop: 10 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 8 }}>
+        <div style={{ borderTop: `1px solid ${theme.border}`, paddingTop: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 6 }}>
             <select
               value={currentBill.tenderMethod}
               onChange={(e) => updateCurrentBill({ tenderMethod: e.target.value })}
-              style={{ padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, fontSize: 13 }}
+              style={{ padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, fontSize: 12, width: '100%' }}
             >
               <option value="CASH">Cash</option>
               <option value="EASYPAISA">EasyPaisa</option>
@@ -468,18 +555,35 @@ export default function PosTerminalPanel({
             <input
               type="number"
               min="0"
-              placeholder="Discount"
+              placeholder="Discount (PKR)"
               value={currentBill.discount || ''}
               onChange={(e) => updateCurrentBill({ discount: Number(e.target.value || 0) })}
-              style={{ padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, fontSize: 13 }}
+              style={{ padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, fontSize: 12, width: '100%' }}
             />
           </div>
+
+          {currentBill.tenderMethod === 'CASH' && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 6, fontSize: 12 }}>
+              <input
+                type="number"
+                min="0"
+                placeholder="Received (PKR)"
+                value={cashReceived}
+                onChange={(e) => setCashReceived(e.target.value)}
+                style={{ padding: 7, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, width: '100%' }}
+              />
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 8px', borderRadius: 8, background: theme.bg, border: `1px solid ${theme.border}` }}>
+                <span style={{ color: theme.muted }}>Change:</span>
+                <strong>{changeDue.toLocaleString()}</strong>
+              </div>
+            </div>
+          )}
 
           {currentBill.tenderMethod === 'UDHAAR' && (
             <select
               value={currentBill.customerId || ''}
               onChange={(e) => updateCurrentBill({ customerId: e.target.value })}
-              style={{ width: '100%', padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, fontSize: 13, marginBottom: 8 }}
+              style={{ width: '100%', padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, fontSize: 12, marginBottom: 6 }}
             >
               <option value="">-- Select Udhaar Customer --</option>
               {customers.map((c) => <option key={c.id} value={c.id}>{c.name} (Due: {c.balance})</option>)}
@@ -487,12 +591,15 @@ export default function PosTerminalPanel({
           )}
 
           {currentBill.tenderMethod === 'SPLIT' && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 8 }}>
-              <input type="number" placeholder="Cash PKR" value={currentBill.splitCash || ''} onChange={(e) => updateCurrentBill({ splitCash: e.target.value })} style={{ padding: 7, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
-              <input type="number" placeholder="EasyPaisa/JazzCash" value={currentBill.splitDigital || ''} onChange={(e) => updateCurrentBill({ splitDigital: e.target.value })} style={{ padding: 7, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 6 }}>
+              <input type="number" placeholder="Cash PKR" value={currentBill.splitCash || ''} onChange={(e) => updateCurrentBill({ splitCash: e.target.value })} style={{ padding: 7, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, width: '100%' }} />
+              <input type="number" placeholder="EasyPaisa/JazzCash" value={currentBill.splitDigital || ''} onChange={(e) => updateCurrentBill({ splitDigital: e.target.value })} style={{ padding: 7, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, width: '100%' }} />
             </div>
           )}
 
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: theme.muted, marginBottom: 2 }}>
+            <span>Subtotal</span><span>{shop?.currency || 'PKR'} {subtotal.toLocaleString()}</span>
+          </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18, fontWeight: 900, marginBottom: 8 }}>
             <span>TOTAL</span>
             <span style={{ color: theme.success }}>{shop?.currency || 'PKR'} {grandTotal.toLocaleString()}</span>
@@ -502,15 +609,16 @@ export default function PosTerminalPanel({
             <button
               type="button"
               onClick={() => updateCurrentBill((b) => ({ ...b, items: [], discount: 0 }))}
-              style={{ padding: '11px', borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.surfaceAlt, color: theme.text, fontWeight: 700, cursor: 'pointer' }}
+              style={{ padding: '10px', borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.surfaceAlt, color: theme.text, fontWeight: 700, cursor: 'pointer', fontSize: 13 }}
             >
               {strings.clearCart}
             </button>
             <button
               type="button"
+              data-testid="complete-bill-btn"
               disabled={submitting}
               onClick={completeCheckout}
-              style={{ padding: '11px', borderRadius: 8, border: 'none', background: theme.success, color: '#fff', fontWeight: 800, fontSize: 14, cursor: 'pointer' }}
+              style={{ padding: '10px', borderRadius: 8, border: 'none', background: theme.success, color: '#fff', fontWeight: 800, fontSize: 14, cursor: 'pointer' }}
             >
               {submitting ? 'Processing...' : strings.checkout}
             </button>

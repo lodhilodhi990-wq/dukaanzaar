@@ -85,11 +85,17 @@ public final class UniversalCatalogueManager {
         }
     }
 
+    private static final String CURRENT_CATALOGUE_VERSION = "2.0.0";
+
     public static synchronized void ensureCatalogueSeeded(Context context, Store store) {
         SQLiteDatabase db = store.getWritableDatabase();
+        String seededVer = store.getSetting("global_catalogue_version", "");
+        boolean hasRows = false;
         try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM global_catalogue", null)) {
-            if (c.moveToFirst() && c.getInt(0) > 0) return;
+            hasRows = c.moveToFirst() && c.getInt(0) > 0;
         }
+        if (hasRows && CURRENT_CATALOGUE_VERSION.equals(seededVer)) return;
+
         String rawJson = readAssetText(context, "universal_catalogue.json");
         if (rawJson == null || rawJson.isEmpty()) return;
 
@@ -100,6 +106,8 @@ public final class UniversalCatalogueManager {
 
             db.beginTransaction();
             try {
+                // Safe upgrade: replaces ONLY global_catalogue templates; NEVER touches shop products or sales
+                db.execSQL("DELETE FROM global_catalogue");
                 SQLiteStatement stmt = db.compileStatement(
                         "INSERT OR IGNORE INTO global_catalogue(global_sku, name, brand, model, variant_name, category_code, subcategory, default_unit, suggested_price, suggested_cost, business_types_csv, modules_csv, search_text) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)");
                 for (int i = 0; i < items.length(); i++) {
@@ -112,13 +120,13 @@ public final class UniversalCatalogueManager {
                     String cat = it.optString("c", "CAT-01");
                     String sub = it.optString("sc", "");
                     String unit = it.optString("u", "pcs");
-                    long pricePaisa = Math.round(it.optDouble("p", 0) * 100);
-                    long costPaisa = Math.round(it.optDouble("cp", 0) * 100);
+                    long pricePaisa = 0L; // Zero fabricated prices on global templates
+                    long costPaisa = 0L;
 
                     String btCsv = joinJsonArray(it.optJSONArray("bt"));
                     String modCsv = joinJsonArray(it.optJSONArray("mod"));
                     String aliases = joinJsonArray(it.optJSONArray("a"));
-                    String searchText = (name + " " + brand + " " + model + " " + variant + " " + aliases).toLowerCase(Locale.ROOT);
+                    String searchText = (name + " " + brand + " " + model + " " + variant + " " + sub + " " + aliases).toLowerCase(Locale.ROOT);
 
                     stmt.clearBindings();
                     stmt.bindString(1, sku);
@@ -140,6 +148,7 @@ public final class UniversalCatalogueManager {
             } finally {
                 db.endTransaction();
             }
+            store.setSetting("global_catalogue_version", CURRENT_CATALOGUE_VERSION);
         } catch (Exception ignored) {}
     }
 
@@ -203,15 +212,23 @@ public final class UniversalCatalogueManager {
     public static List<TemplateSuggestion> searchAutocomplete(Store store, String query, String businessTypeId, String categoryCode, Set<String> enabledModules, int limit) {
         List<TemplateSuggestion> results = new ArrayList<>();
         if (query == null || query.trim().length() < 2) return results;
-        String q = query.trim().toLowerCase(Locale.ROOT);
-        String likeArg = "%" + q + "%";
-        String prefixArg = q + "%";
+        String q = query.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+        String[] tokens = q.split(" ");
+        String prefixArg = tokens[0] + "%";
         SQLiteDatabase db = store.getReadableDatabase();
 
-        // 1. Existing Shop Inventory (highest rank)
-        try (Cursor c = db.rawQuery(
-                "SELECT id, name, variant_name, sku_barcode, price, cost FROM products WHERE is_archived=0 AND (LOWER(name) LIKE ? OR LOWER(IFNULL(sku_barcode,'')) LIKE ?) ORDER BY CASE WHEN LOWER(name) LIKE ? THEN 0 ELSE 1 END, name LIMIT ?",
-                new String[]{likeArg, likeArg, prefixArg, String.valueOf(Math.max(5, limit / 2))})) {
+        // 1. Existing Shop Inventory (highest rank, exact real saved prices, multi-token AND match)
+        StringBuilder shopSql = new StringBuilder("SELECT id, name, variant_name, sku_barcode, price, cost FROM products WHERE is_archived=0");
+        List<String> shopArgs = new ArrayList<>();
+        for (String t : tokens) {
+            shopSql.append(" AND LOWER(name || ' ' || IFNULL(variant_name,'') || ' ' || IFNULL(sku_barcode,'')) LIKE ?");
+            shopArgs.add("%" + t + "%");
+        }
+        shopSql.append(" ORDER BY CASE WHEN LOWER(name) LIKE ? THEN 0 ELSE 1 END, name LIMIT ?");
+        shopArgs.add(prefixArg);
+        shopArgs.add(String.valueOf(Math.max(5, limit / 2)));
+
+        try (Cursor c = db.rawQuery(shopSql.toString(), shopArgs.toArray(new String[0]))) {
             while (c.moveToNext()) {
                 results.add(new TemplateSuggestion(
                         "MERCHANT", c.getLong(0), c.getString(3), c.getString(1), "",
@@ -219,11 +236,28 @@ public final class UniversalCatalogueManager {
             }
         } catch (Exception ignored) {}
 
-        // 2. Scoped Global Catalogue templates
+        // 2. Scoped Global Catalogue templates (All-token AND enforcement + core product intent check)
+        boolean hasScope = (businessTypeId != null && !businessTypeId.isEmpty())
+                || (categoryCode != null && !categoryCode.isEmpty())
+                || (enabledModules != null && !enabledModules.isEmpty());
+        if (!hasScope) return results;
+
         boolean isMulti = "BT_CAT25_MULTI_CATEGORY_STORE".equals(businessTypeId) || "BT_CAT25_CUSTOM_SHOP".equals(businessTypeId);
         List<String> args = new ArrayList<>();
-        StringBuilder sql = new StringBuilder("SELECT global_sku, name, brand, variant_name, category_code, default_unit, suggested_price, suggested_cost, business_types_csv, modules_csv FROM global_catalogue WHERE search_text LIKE ?");
-        args.add(likeArg);
+        StringBuilder sql = new StringBuilder("SELECT global_sku, name, brand, variant_name, category_code, default_unit, suggested_price, suggested_cost, business_types_csv, modules_csv, model FROM global_catalogue WHERE 1=1");
+        for (String t : tokens) {
+            sql.append(" AND search_text LIKE ?");
+            args.add("%" + t + "%");
+        }
+        if (tokens.length > 1) {
+            sql.append(" AND (");
+            for (int ti = 0; ti < tokens.length; ti++) {
+                if (ti > 0) sql.append(" OR ");
+                sql.append("LOWER(name || ' ' || IFNULL(model,'')) LIKE ?");
+                args.add("%" + tokens[ti] + "%");
+            }
+            sql.append(")");
+        }
         if (!isMulti && categoryCode != null && !categoryCode.isEmpty()) {
             sql.append(" AND (category_code = ?");
             args.add(categoryCode);
@@ -235,9 +269,10 @@ public final class UniversalCatalogueManager {
             }
             sql.append(")");
         }
-        sql.append(" ORDER BY CASE WHEN LOWER(name) LIKE ? OR LOWER(model) LIKE ? THEN 0 ELSE 1 END, name LIMIT ?");
+        sql.append(" ORDER BY CASE WHEN LOWER(model) LIKE ? THEN 0 WHEN LOWER(name) LIKE ? THEN 1 WHEN LOWER(name) LIKE ? THEN 2 ELSE 3 END, name LIMIT ?");
         args.add(prefixArg);
         args.add(prefixArg);
+        args.add("%" + q + "%");
         args.add(String.valueOf(limit * 6));
 
         Set<String> seen = new HashSet<>();

@@ -36,5 +36,18 @@
 | **AB** | Performance optimization (<200ms offline autocomplete) | `COMPLETED_AND_VERIFIED` | `catalogueEngine.js` (pre-indexed normalized cache + early skip), `UniversalCatalogueManager.java` | SQLite composite index `idx_global_cat_search` | Verified search <200ms after cache warm on Node + Robolectric SQLite | None |
 | **AC** | Automated & acceptance tests + regression tests | `COMPLETED_AND_VERIFIED` | `tests/*.test.mjs` (20 tests), `tests/integration/*.test.mjs`, `UniversalUpgradeTest.java` | Synthetic test tenants auto-cleaned | **Web Unit:** 20/20 pass; **Live Supabase DB:** 2/2 suites pass; **Android Robolectric:** 33/33 pass | None |
 | **AD** | Physical thermal printer & USB/Bluetooth scanner hardware verification | `BLOCKED` | — | — | Virtual/emulator ESC/POS & PDF verified; awaiting physical hardware test | No physical thermal printer/phone attached |
-| **AE** | Authorized production deployment (Supabase + Netlify + Firebase Hosting) | `COMPLETED_AND_VERIFIED` | Firebase CLI (`dukaanzaar.web.app`), Netlify (`dukaanzaar.netlify.app`), Supabase live | Live Supabase migrated & seeded | Firebase Hosting (`FB_DEPLOY_EXIT=0`), Supabase live migrated & seeded; deploying Netlify | None |
+| **AE** | Authorized production deployment (Supabase + Netlify + Firebase Hosting) | `COMPLETED_AND_VERIFIED` | Firebase CLI (`dukaanzaar.web.app`), Netlify (`dukaanzaar.netlify.app`), Supabase live | Live Supabase migrated & seeded | Firebase Hosting (`FB_DEPLOY_EXIT=0`), Supabase live migrated & seeded; Netlify CI | None |
 | **AF** | Final release verification, APK/AAB + PWA + handover documentation | `COMPLETED_AND_VERIFIED` | `web-admin/public/downloads/app-release.apk`, `release-artifacts/*` | — | Signed APK (`v2 scheme: true`), AAB (`jarsigner -verify`), Next + Firebase builds green | None |
+
+---
+
+## Critical Autocomplete, Catalogue & Responsive UI Remediation (`FIX-001`–`FIX-025`)
+
+| Remediation Area | Status | Evidence |
+|---|---|---|
+| **Clean Product-Family Catalogue v2.0.0 (`2,375` templates, 0 cross-family leaks, 0 fake prices)** | `COMPLETED_AND_VERIFIED` | `CATALOGUE_VALIDATION_REPORT.md`; live Supabase `GlobalProduct = 2,375` (`CatalogueVersion` v2) |
+| **Multi-Token AND Search & Relevance (`"da"`, `"data cable fast"`, `"charger 65w"`, `"handsfree"`)** | `COMPLETED_AND_VERIFIED` | `AUTOCOMPLETE_RELEVANCE_TEST_REPORT.md`; Web `19/19`, Integration `2/2`, Android Robolectric green, Chrome & Edge E2E |
+| **Business Configuration Persistence & No `"Universal Mode"` Leak** | `COMPLETED_AND_VERIFIED` | `onboarding.js`, `admin/saas.js`, `WebPosShell.js`, `catalogueEngine.js` (`requiresSetup: true`) |
+| **Desktop Responsive Web POS & Product Entry (`1024×600`–`2560×1440`, 100% zoom)** | `COMPLETED_AND_VERIFIED` | `RESPONSIVE_UI_TEST_REPORT.md`; `0` horizontal overflow in Chrome & Edge; `BEFORE_AFTER_SCREENSHOTS/*` |
+| **Android SQLite v2.0.0 Safe Upgrade & Regression** | `COMPLETED_AND_VERIFIED` | `ANDROID_REGRESSION_REPORT.md`; `.\gradlew.bat testDebugUnitTest --no-daemon` (`BUILD SUCCESSFUL`) |
+| **Real Browser E2E Verification (Chrome & Edge)** | `COMPLETED_AND_VERIFIED` | `WEB_POS_BROWSER_TEST_REPORT.md`; `0` uncaught errors, product save + QR + checkout + stock decrement verified |

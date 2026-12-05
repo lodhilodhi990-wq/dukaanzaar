@@ -2716,9 +2716,6 @@ public final class MainActivity extends Activity {
                     if (ts.variantName != null && !ts.variantName.isEmpty()) variantIn.setText(ts.variantName);
                     if (ts.suggestedPricePaisa > 0) priceIn.setText(String.valueOf(ts.suggestedPricePaisa / 100.0));
                     if (ts.suggestedCostPaisa > 0) costIn.setText(String.valueOf(ts.suggestedCostPaisa / 100.0));
-                } else {
-                    if (priceIn.getText().toString().isEmpty()) priceIn.setText("450");
-                    if (costIn.getText().toString().isEmpty()) costIn.setText("320");
                 }
                 checkExisting.run();
                 updateDynamicVariantChips.run();

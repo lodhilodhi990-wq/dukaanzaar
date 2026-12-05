@@ -1,38 +1,17 @@
-// Universal Product Knowledge Engine & Smart 2-Character Autocomplete
-// Business-type + enabled-module scoped, multilingual (English, Urdu, Roman Urdu),
-// deterministic ranking (<50ms on server), and duplicate product detection.
+// Universal Product Knowledge Engine & Smart 2-Character Token Search Engine
+// Strict Ranking:
+// 1. Exact existing merchant product match
+// 2. Exact product phrase match
+// 3. All-token relevant match (no unrelated family bleed like "fast" -> handsfree)
+// 4. Relevant word-prefix match (name / model ahead of brand)
+// 5. Verified alias match
+// 6. Relevant brand / model match
+// 7. Controlled single-token fuzzy fallback (never overrides multi-word intent)
 
 import { buildUniversalCatalogue } from '../data/catalogueBuilder.js';
 import { getBusinessTypeById } from '../data/businessTaxonomy.js';
 
 let _cachedCatalogue = null;
-
-export function getInMemoryCatalogue() {
-  if (!_cachedCatalogue) {
-    _cachedCatalogue = buildUniversalCatalogue().map((it) => {
-      const _nName = normalizeText(it.name);
-      const _nBrand = normalizeText(it.brand);
-      const _nModel = normalizeText(it.model);
-      const _nVariant = normalizeText(it.variantName);
-      const _nSku = normalizeText(it.globalSku);
-      const _nAliases = (it.aliases || []).map(normalizeText).filter(Boolean);
-      const _tokens = `${_nName} ${_nBrand} ${_nModel} ${_nVariant} ${_nAliases.join(' ')}`.split(' ').filter(Boolean);
-      const _quickHay = `${_nName} ${_nBrand} ${_nModel} ${_nVariant} ${_nSku} ${_nAliases.join(' ')}`;
-      return {
-        ...it,
-        _nName,
-        _nBrand,
-        _nModel,
-        _nVariant,
-        _nSku,
-        _nAliases,
-        _tokens,
-        _quickHay
-      };
-    });
-  }
-  return _cachedCatalogue;
-}
 
 export function normalizeText(str) {
   return String(str || '')
@@ -43,7 +22,40 @@ export function normalizeText(str) {
     .trim();
 }
 
-export function boundedLevenshtein(a, b, maxDist = 2) {
+export function getInMemoryCatalogue() {
+  if (!_cachedCatalogue) {
+    _cachedCatalogue = buildUniversalCatalogue().map((it) => {
+      const _nName = normalizeText(it.name);
+      const _nBrand = normalizeText(it.brand);
+      const _nModel = normalizeText(it.model);
+      const _nVariant = normalizeText(it.variantName);
+      const _nSub = normalizeText(it.subcategoryName);
+      const _nSku = normalizeText(it.globalSku);
+      const _nAliases = (it.aliases || []).map(normalizeText).filter(Boolean);
+      const _tokens = `${_nName} ${_nBrand} ${_nModel} ${_nVariant} ${_nSub} ${_nAliases.join(' ')}`.split(' ').filter(Boolean);
+      const _nameWords = `${_nName} ${_nModel}`.split(' ').filter(Boolean);
+      return {
+        ...it,
+        _nName,
+        _nBrand,
+        _nModel,
+        _nVariant,
+        _nSub,
+        _nSku,
+        _nAliases,
+        _tokens,
+        _nameWords
+      };
+    });
+  }
+  return _cachedCatalogue;
+}
+
+export function resetCatalogueCacheForTests() {
+  _cachedCatalogue = null;
+}
+
+export function boundedLevenshtein(a, b, maxDist = 1) {
   if (a === b) return 0;
   const la = a.length;
   const lb = b.length;
@@ -64,87 +76,123 @@ export function boundedLevenshtein(a, b, maxDist = 2) {
   return prev[lb];
 }
 
+// Scores a candidate strictly with multi-token AND integrity + minimum relevance threshold
 export function scoreCandidateMatch(queryNorm, candidate) {
-  if (!queryNorm) return 0;
+  if (!queryNorm || queryNorm.length < 2) return 0;
+
   const nameNorm = candidate._nName ?? normalizeText(candidate.name);
   const brandNorm = candidate._nBrand ?? normalizeText(candidate.brand);
   const modelNorm = candidate._nModel ?? normalizeText(candidate.model);
   const variantNorm = candidate._nVariant ?? normalizeText(candidate.variantName);
+  const subNorm = candidate._nSub ?? normalizeText(candidate.subcategoryName);
   const skuNorm = candidate._nSku ?? normalizeText(candidate.sku || candidate.globalSku || candidate.skuBarcode);
   const aliasNorms = candidate._nAliases ?? (candidate.aliases || []).map(normalizeText).filter(Boolean);
+  const nameWords = candidate._nameWords ?? `${nameNorm} ${modelNorm}`.split(' ').filter(Boolean);
+  const fullPhraseText = `${nameNorm} ${variantNorm}`.trim();
 
-  if (skuNorm && skuNorm === queryNorm) return 220;
-  if (nameNorm === queryNorm) return 200;
+  // Exact SKU / Barcode or exact full name match
+  if (skuNorm && skuNorm === queryNorm) return 600;
+  if (nameNorm === queryNorm || modelNorm === queryNorm) return 560;
 
-  let score = 0;
-  if (nameNorm.startsWith(queryNorm)) score += 140;
-  else if (brandNorm.startsWith(queryNorm) || modelNorm.startsWith(queryNorm)) score += 120;
-  else if (aliasNorms.some((a) => a.startsWith(queryNorm))) score += 110;
+  const qTokens = queryNorm.split(' ').filter((t) => t.length >= 1);
 
-  if (score === 0) {
-    const quickHay = candidate._quickHay;
-    if (quickHay && quickHay.includes(queryNorm)) {
-      if (nameNorm.includes(queryNorm)) score += 85;
-      else if (variantNorm.includes(queryNorm)) score += 72;
-      else if (aliasNorms.some((a) => a.includes(queryNorm))) score += 75;
-      else score += 80;
-    } else if (!quickHay) {
-      if (nameNorm.includes(queryNorm)) score += 85;
-      else if (variantNorm.includes(queryNorm)) score += 72;
-      else if (aliasNorms.some((a) => a.includes(queryNorm))) score += 75;
-      else if (skuNorm && skuNorm.includes(queryNorm)) score += 90;
+  // Single-token or prefix query path
+  if (qTokens.length === 1) {
+    const qt = qTokens[0];
+    let s = 0;
+    if (modelNorm.startsWith(qt)) s = Math.max(s, 420);
+    if (nameNorm.startsWith(qt)) s = Math.max(s, 400);
+    if (nameWords.some((w) => w.startsWith(qt))) s = Math.max(s, 360);
+    if (aliasNorms.some((a) => a.startsWith(qt))) s = Math.max(s, 290);
+    if (brandNorm.startsWith(qt)) s = Math.max(s, 260);
+    if (variantNorm.startsWith(qt)) s = Math.max(s, 230);
+    if (s === 0) {
+      if (nameNorm.includes(qt) || modelNorm.includes(qt)) s = 210;
+      else if (aliasNorms.some((a) => a.includes(qt))) s = 180;
+      else if (variantNorm.includes(qt)) s = 160;
+      else if (skuNorm && skuNorm.includes(qt)) s = 240;
+    }
+    // Controlled fuzzy fallback ONLY on single words >= 5 chars (min 2 chars prefix shared), NEVER on 2-4 char words like "data" -> "dany"!
+    if (s === 0 && qt.length >= 5) {
+      const tokens = candidate._tokens ?? `${nameNorm} ${modelNorm} ${brandNorm}`.split(' ').filter(Boolean);
+      for (const ht of tokens) {
+        if (ht.length >= 5 && ht.slice(0, 2) === qt.slice(0, 2) && Math.abs(ht.length - qt.length) <= 1) {
+          const d = boundedLevenshtein(qt, ht, 1);
+          if (d === 1) {
+            s = Math.max(s, modelNorm.includes(ht) || nameNorm.includes(ht) ? 140 : 110);
+          }
+        }
+      }
+    }
+    return s;
+  }
+
+  // Multi-word query path (e.g. "data cable fast", "charger 65w", "tapal danedar")
+  // EVERY token must genuinely match inside name/model/variant/brand/subcategory/aliases.
+  const combinedHaystack = `${nameNorm} ${modelNorm} ${variantNorm} ${brandNorm} ${subNorm} ${aliasNorms.join(' ')}`;
+  const allTokensWordPool = combinedHaystack.split(' ').filter(Boolean);
+
+  let matchedCount = 0;
+  let coreNameHits = 0;
+  let totalWeight = 0;
+
+  for (const qt of qTokens) {
+    let bestTokenWeight = 0;
+    let hitInCoreName = false;
+
+    for (const w of nameWords) {
+      if (w === qt) { bestTokenWeight = Math.max(bestTokenWeight, 95); hitInCoreName = true; }
+      else if (w.startsWith(qt)) { bestTokenWeight = Math.max(bestTokenWeight, 80); hitInCoreName = true; }
+      else if (qt.length >= 3 && w.includes(qt)) { bestTokenWeight = Math.max(bestTokenWeight, 60); hitInCoreName = true; }
+    }
+
+    for (const w of allTokensWordPool) {
+      if (w === qt) bestTokenWeight = Math.max(bestTokenWeight, 75);
+      else if (w.startsWith(qt)) bestTokenWeight = Math.max(bestTokenWeight, 62);
+      else if (qt.length >= 3 && w.includes(qt)) bestTokenWeight = Math.max(bestTokenWeight, 45);
+    }
+
+    if (bestTokenWeight > 0) {
+      matchedCount++;
+      if (hitInCoreName) coreNameHits++;
+      totalWeight += bestTokenWeight;
     }
   }
 
-  // Fast skip: if single-token query < 4 chars and didn't hit quickHay substring, skip Levenshtein completely
-  const qTokens = queryNorm.split(' ').filter(Boolean);
-  if (score === 0 && qTokens.length === 1 && queryNorm.length < 4) {
+  // Strictly reject candidates missing any required query token
+  if (matchedCount < qTokens.length) {
     return 0;
   }
 
-  // Multi-token match or bounded fuzzy tolerance on tokens >= 4 chars
-  if (score > 0 && qTokens.length === 1) return score;
-
-  const haystackTokens = candidate._tokens ?? `${nameNorm} ${brandNorm} ${modelNorm} ${variantNorm} ${aliasNorms.join(' ')}`.split(' ').filter(Boolean);
-  let allTokensHit = true;
-  let tokenScore = 0;
-  for (const qt of qTokens) {
-    let bestQt = 0;
-    for (const ht of haystackTokens) {
-      if (ht.startsWith(qt)) bestQt = Math.max(bestQt, 55);
-      else if (ht.includes(qt)) bestQt = Math.max(bestQt, 32);
-      else if (qt.length >= 4 && Math.abs(ht.length - qt.length) <= 2 && ht[0] === qt[0]) {
-        const d = boundedLevenshtein(qt, ht, 2);
-        if (d <= 2) bestQt = Math.max(bestQt, (modelNorm.includes(ht) || nameNorm.includes(ht) ? 40 : 18) - d * 5);
-      }
-    }
-    if (bestQt === 0) allTokensHit = false;
-    tokenScore += bestQt;
+  // Also ensure multi-word product queries hit at least one core product name/model token (prevent alias-only false positives)
+  if (coreNameHits === 0 && !aliasNorms.some((a) => a.includes(queryNorm))) {
+    return 0;
   }
 
-  if (allTokensHit && tokenScore > 0) {
-    score = Math.max(score, 60) + Math.round(tokenScore / Math.max(1, qTokens.length));
-  } else if (score === 0 && qTokens.length === 1 && tokenScore > 0) {
-    score = tokenScore;
-  }
+  let finalScore = 250 + totalWeight;
+  if (nameNorm.includes(queryNorm) || modelNorm.includes(queryNorm)) finalScore += 180;
+  else if (fullPhraseText.includes(queryNorm)) finalScore += 130;
+  else if (aliasNorms.some((a) => a === queryNorm)) finalScore += 100;
+  if (nameNorm.startsWith(qTokens[0]) || modelNorm.startsWith(qTokens[0])) finalScore += 45;
 
-  return score;
+  return finalScore;
 }
 
 export function resolveShopScope(businessTypeId, enabledModules = []) {
-  if (!businessTypeId && (!enabledModules || enabledModules.length === 0)) {
-    return { unrestricted: true, bt: null, btCode: '', activeModules: new Set() };
-  }
   const bt = businessTypeId ? getBusinessTypeById(businessTypeId) : null;
   if (bt && (bt.code === 'BT_CAT25_MULTI_CATEGORY_STORE' || bt.code === 'BT_CAT25_CUSTOM_SHOP')) {
-    return { unrestricted: true, bt, btCode: bt.code, activeModules: new Set() };
+    return { unrestricted: true, requiresSetup: false, bt, btCode: bt.code, activeModules: new Set(), explicitModules: new Set() };
   }
   const activeModules = new Set(
-    [...(enabledModules || []), ...(bt?.enabledModules || [])].map((m) => String(m).toUpperCase())
+    [...(enabledModules || []), ...(bt?.enabledModules || [])].map((m) => String(m).toUpperCase()).filter(Boolean)
   );
-  const explicitModules = new Set((enabledModules || []).map((m) => String(m).toUpperCase()));
+  const explicitModules = new Set((enabledModules || []).map((m) => String(m).toUpperCase()).filter(Boolean));
+  if (!bt && activeModules.size === 0) {
+    return { unrestricted: false, requiresSetup: true, bt: null, btCode: '', activeModules, explicitModules };
+  }
   return {
     unrestricted: false,
+    requiresSetup: false,
     bt,
     btCode: bt?.code || String(businessTypeId || '').toUpperCase(),
     activeModules,
@@ -153,6 +201,7 @@ export function resolveShopScope(businessTypeId, enabledModules = []) {
 }
 
 export function isTemplateAllowedForScope(template, scope) {
+  if (scope.requiresSetup) return false;
   if (scope.unrestricted) return true;
   if (scope.btCode && Array.isArray(template.businessTypeIds) && template.businessTypeIds.includes(scope.btCode)) {
     return true;
@@ -162,7 +211,7 @@ export function isTemplateAllowedForScope(template, scope) {
       if (!scope.activeModules.has(mc)) continue;
       if (!scope.bt) return true;
       if (template.categoryCode === scope.bt.categoryCode) return true;
-      if (scope.explicitModules.has(mc) && (mc === 'DIGITAL_SERVICES' || mc === 'REPAIR_SHOP' || mc === 'SALON' || mc === 'RENTAL' || mc === 'WHOLESALE')) {
+      if (scope.explicitModules.has(mc) && ['DIGITAL_SERVICES', 'REPAIR_SHOP', 'SALON', 'RENTAL', 'WHOLESALE'].includes(mc)) {
         return true;
       }
     }
@@ -190,7 +239,7 @@ export function searchSmartAutocomplete({
   const ranked = [];
   const seenKeys = new Set();
 
-  // Tier 1: Shop's own inventory products (highest priority + frequent items boost)
+  // Tier 1: Shop's own inventory products (actual saved prices & stock!)
   for (const prod of tenantProducts) {
     if (prod.archived || prod.isArchived) continue;
     const variantList = Array.isArray(prod.variants) && prod.variants.length > 0 ? prod.variants : [null];
@@ -207,7 +256,9 @@ export function searchSmartAutocomplete({
         model: prod.model || '',
         variantName: v?.name || prod.variantName || '',
         categoryCode: prod.category || prod.categoryCode || '',
+        subcategoryName: prod.subcategory || '',
         defaultUnit: v?.unit || prod.unit || 'pcs',
+        // Real saved merchant prices & stock (NEVER fabricated!)
         suggestedPrice: Number(v?.price ?? prod.price ?? 0),
         suggestedCost: Number(v?.cost ?? prod.cost ?? 0),
         currentQty: Number(v?.quantity ?? v?.stockQty ?? prod.qty ?? 0),
@@ -217,50 +268,56 @@ export function searchSmartAutocomplete({
       const matchScore = scoreCandidateMatch(qNorm, candidate);
       if (matchScore > 0) {
         const freqBoost = Math.min(40, Number(prod.saleFrequency || 0));
-        const totalScore = 1000 + matchScore + freqBoost;
         const key = `M|${prod.id}|${candidate.variantName}`;
         if (!seenKeys.has(key)) {
           seenKeys.add(key);
-          ranked.push({ ...candidate, score: totalScore });
+          ranked.push({ ...candidate, score: 2000 + matchScore + freqBoost });
         }
       }
     }
   }
 
-  // Tier 2: Verified Universal Catalogue + Approved DB GlobalProducts strictly scoped to business + modules
+  // Tier 2: Verified Universal Catalogue strictly scoped to Business Type & Enabled Modules
+  // Zero fabricated global prices (`suggestedPrice: null`, `suggestedCost: null`)!
   const shopScope = resolveShopScope(businessTypeId, enabledModules);
-  const memCat = getInMemoryCatalogue();
-  const universalPool = extraGlobalTemplates.length > 0 ? [...extraGlobalTemplates, ...memCat] : memCat;
-  for (const tpl of universalPool) {
-    if (!isTemplateAllowedForScope(tpl, shopScope)) continue;
-    const matchScore = scoreCandidateMatch(qNorm, tpl);
-    if (matchScore > 0) {
-      const dedupeKey = `G|${normalizeText(tpl.name)}|${normalizeText(tpl.variantName)}`;
-      if (seenKeys.has(dedupeKey)) continue;
-      seenKeys.add(dedupeKey);
-      ranked.push({
-        source: 'GLOBAL_CATALOGUE',
-        globalSku: tpl.globalSku || tpl.id,
-        name: tpl.name,
-        brand: tpl.brand || '',
-        model: tpl.model || '',
-        variantName: tpl.variantName || '',
-        categoryCode: tpl.categoryCode,
-        categoryName: tpl.categoryName,
-        subcategoryName: tpl.subcategoryName,
-        defaultUnit: tpl.defaultUnit || 'pcs',
-        suggestedPrice: Number(tpl.suggestedPrice || 0),
-        suggestedCost: Number(tpl.suggestedCost || 0),
-        moduleCodes: tpl.moduleCodes || [],
-        verified: tpl.verified !== false,
-        score: 400 + matchScore
-      });
+  if (!shopScope.requiresSetup) {
+    const memCat = getInMemoryCatalogue();
+    const universalPool = extraGlobalTemplates.length > 0 ? [...extraGlobalTemplates, ...memCat] : memCat;
+
+    for (const tpl of universalPool) {
+      if (!isTemplateAllowedForScope(tpl, shopScope)) continue;
+      const matchScore = scoreCandidateMatch(qNorm, tpl);
+      if (matchScore >= 110) {
+        const dedupeKey = `G|${normalizeText(tpl.name)}|${normalizeText(tpl.variantName)}`;
+        if (seenKeys.has(dedupeKey)) continue;
+        seenKeys.add(dedupeKey);
+        ranked.push({
+          source: 'GLOBAL_CATALOGUE',
+          globalSku: tpl.globalSku || tpl.id,
+          name: tpl.name,
+          brand: tpl.brand || '',
+          model: tpl.model || '',
+          variantName: tpl.variantName || '',
+          productFamily: tpl.productFamily || 'GENERAL_UNIT',
+          attributeKeys: tpl.attributeKeys || [],
+          categoryCode: tpl.categoryCode,
+          categoryName: tpl.categoryName,
+          subcategoryName: tpl.subcategoryName,
+          defaultUnit: tpl.defaultUnit || 'pcs',
+          suggestedPrice: null,
+          suggestedCost: null,
+          moduleCodes: tpl.moduleCodes || [],
+          verified: tpl.verified !== false,
+          score: 500 + matchScore
+        });
+      }
     }
   }
 
   ranked.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   return {
     query: qNorm,
+    requiresBusinessSetup: shopScope.requiresSetup,
     suggestions: ranked.slice(0, Math.max(1, Math.min(50, limit))),
     elapsedMs: Date.now() - t0
   };
@@ -285,7 +342,7 @@ export function findDuplicateCandidates({ name, brand, model, variantName, skuBa
 
     const exactSku = nSku && pSku && nSku === pSku;
     const exactName = nName && pName === nName;
-    const similarName = nName && pName && (pName.includes(nName) || nName.includes(pName) || boundedLevenshtein(nName, pName, 2) <= 2);
+    const similarName = nName.length >= 5 && pName.length >= 5 && (pName === nName || boundedLevenshtein(nName, pName, 1) <= 1);
     const sameBrandModel = nBrand && pBrand === nBrand && nModel && pModel === nModel;
 
     if (exactSku || exactName || similarName || sameBrandModel) {

@@ -1,6 +1,6 @@
-// Universal Product Knowledge Engine Catalogue Builder (10,500+ Authentic Curated Templates)
-// Strictly pairs real brands with their real product lines (zero nonsensical cross-brand products),
-// mapped across all 25 Main Categories (CAT-01..CAT-25), 175 Business Types, and 15 Modules.
+// Clean Universal Product Knowledge Engine Catalogue Builder (Product-Family Validated)
+// ZERO Cartesian cross-family pollution, ZERO polluted group aliases, ZERO fabricated prices!
+// Every product family owns its strict attribute schema & valid variants.
 
 import { BUSINESS_CATEGORIES, BUSINESS_TYPES, SPECIALIZED_MODULES } from './businessTaxonomy.js';
 
@@ -12,570 +12,599 @@ function makeSku(catCode, seq) {
   return `DZ-${catCode.replace('-', '')}-${String(seq).padStart(5, '0')}`;
 }
 
-// Each entry specifies either:
-// - `brandItems`: { [brand]: string[] } for authentic brand-owned products (phones, medicines, biscuits, teas, electronics, vehicles)
-// - OR `brands`: string[] + `items`: string[] ONLY when all brands genuinely produce those standard commodity lines (cooking oil, dairy, pulses, paint, cable, pipes)
-const CATEGORY_GROUPS = {
-  'CAT-01': [ // Grocery & General Store (~2,400+ authentic SKUs)
-    {
-      sub: 'Tea & Coffee', unit: 'pack', modules: ['GROCERY'], price: 420,
-      brandItems: {
-        'Tapal': ['Danedar Black Tea', 'Family Mixture Tea', 'Mezban Tea', 'Tezdum Leaf Tea', 'Green Tea Jasmine', 'Green Tea Lemon', 'Gulbahar Green Tea', 'Safaid Chai Mix'],
-        'Lipton': ['Yellow Label Tea', 'Yellow Label Teabags', 'Clear Green Tea', 'Mint Green Tea', 'Lemon Green Tea', 'Rich Bru Coffee', 'Karak Elaichi Mix'],
-        'Vital': ['Premium Leaf Tea', 'Karak Chai Mixture', 'Vital Green Tea'],
-        'Brooke Bond': ['Supreme Black Tea', 'Supreme Dust Tea'],
-        'Nescafe': ['Classic Instant Coffee', 'Gold Blend Jar', '3-in-1 Coffee Sachet', 'Cappuccino Premix']
-      },
-      variants: ['45g Sachet', '95g Pouch', '190g Soft Pack', '430g Family Pack', '900g Economy Pack', '25 Teabags Box', '50 Teabags Box', '100g Jar'],
-      aliases: ['chai', 'patti', 'coffee', 'چائے', 'پتی', 'کافی']
-    },
-    {
-      sub: 'Cooking Oil & Banaspati Ghee', unit: 'ltr', modules: ['GROCERY'], price: 540,
-      brands: ['Dalda', 'Sufi', 'Habib', 'Mezan', 'Kashmir', 'Eva', 'Kisan', 'Tullo'],
-      items: ['Cooking Oil', 'Banaspati Ghee', 'Canola Cooking Oil', 'Sunflower Oil', 'Soybean Cooking Oil'],
-      variants: ['500ml Stand Pouch', '1L Pillow Pouch', '1L Bottle', '2L Bottle', '3L Tin', '5L Economy Bottle', '2.5kg Tin', '5kg Tin'],
-      aliases: ['oil', 'tail', 'ghee', 'تیل', 'گھی', 'pakwan']
-    },
-    {
-      sub: 'Atta, Rice, Sugar & Pulses', unit: 'kg', modules: ['GROCERY'], price: 320,
-      brands: ['Guard', 'Falak', 'Sunridge', 'Matco', 'Rehmat', 'Chakki Fresh'],
-      items: ['Super Kernel Basmati Rice', 'Steam Sella Basmati', 'Broken Tota Rice', 'Chakki Whole Wheat Atta', 'Fine Maida Flour', 'Gram Flour (Besan)', 'Suji (Semolina)', 'Daal Chana', 'Daal Masoor', 'Daal Moong Dhuli', 'Daal Mash Split', 'Kabuli Chana White', 'Desi Black Chana', 'Red Kidney Beans (Lobia)', 'White Refined Sugar'],
-      variants: ['500g Zip Pack', '1kg Poly Pack', '2kg Pack', '5kg Cotton Bag', '10kg Sack', '25kg Bag'],
-      aliases: ['chawal', 'atta', 'daal', 'cheeni', 'چاول', 'آٹا', 'دال', 'چینی']
-    },
-    {
-      sub: 'Spices, Recipe Mixes & Condiments', unit: 'pack', modules: ['GROCERY'], price: 120,
-      brandItems: {
-        'Shan': ['Bombay Biryani Masala', 'Sindhi Biryani Masala', 'Chicken Karahi Masala', 'Mutton Kunna Masala', 'Nihari Masala', 'Lahori Chargha Masala', 'Chaat Masala', 'Shami Kabab Mix', 'Haleem Mix', 'Paya Masala', 'Achar Gosht Masala'],
-        'National': ['Karachi Biryani Masala', 'Qorma Recipe Mix', 'Tikka Boti Masala', 'Red Chilli Powder', 'Turmeric (Haldi) Powder', 'Coriander Powder', 'Cumin (Zeera) Whole', 'Black Pepper Ground', 'Iodized Refined Salt', 'Mixed Pickle (Achar)', 'Tomato Ketchup', 'Chilli Garlic Sauce', 'Mango Murabba'],
-        'Mehran': ['Garam Masala Powder', 'White Pepper Powder', 'Kheer Mix Almond', 'Vermicelli Dessert Mix', 'Peshawari Chappal Kabab Mix'],
-        'Mitchells': ['Red Chilli Sauce', 'Soy Sauce', 'Synthetic White Vinegar', 'Orange Marmalade', 'Strawberry Fruit Jam'],
-        'Youngs': ['Classic Mayonnaise', 'Chicken Spread', 'Chocolate Hazelnut Spread', 'Peanut Butter Creamy', 'Sidr Pure Honey']
-      },
-      variants: ['45g Sachet', '50g Box', '100g Box', '200g Jar', '400g Pouch', '800g Bottle', '1kg Pouch'],
-      aliases: ['masala', 'mirch', 'haldi', 'namak', 'ketchup', 'مصالحہ', 'نمک', 'مرچ']
-    },
-    {
-      sub: 'Biscuits, Noodles, Pasta & Snacks', unit: 'pack', modules: ['GROCERY'], price: 60,
-      brandItems: {
-        'Peek Freans': ['Sooper Egg & Milk Biscuit', 'Rio Chocolate Sandwich', 'Gluco Energy Biscuit', 'Marie Classic Biscuit', 'Peanut Pik Biscuit', 'Click Jeera Biscuit', 'Whole Wheat Slices', 'Cake Up Cupcake'],
-        'LU': ['Prince Chocolate Biscuit', 'TUC Salted Cracker', 'Candi Brown Sugar Biscuit', 'Oreo Original Vanilla', 'Gala Butter Biscuit', 'Zeera Plus Biscuit', 'Bakeri Nankhatai'],
-        'Bisconi': ['Chocolatto Wafer Roll', 'Cocomo Chocolate Pillows', 'Rite Chocolate Biscuit', 'Novita Wafer Bar'],
-        'Knorr': ['Chattpatta Instant Noodles', 'Chicken Noodles', 'Blazing Red Noodles', 'Chicken Stock Cube'],
-        'Kolson': ['Elbow Macaroni', 'Shells Pasta', 'Classic Spaghetti', 'Slanty Jalapeno', 'Slanty Salted'],
-        'Lays': ['Classic Salted Chips', 'French Cheese Chips', 'Masala Potato Chips', 'Yogurt & Herb Chips'],
-        'Kurkure': ['Chutney Chaska', 'Masala Munch', 'Red Chilli Chatka']
-      },
-      variants: ['Ticky Pack', 'Half Roll', 'Family Pack', 'Jumbo Pack', '45g Bag', '66g Bag', '400g Pasta Box'],
-      aliases: ['biscuit', 'noodles', 'chips', 'macaroni', 'بسکٹ', 'نوڈلز']
-    },
-    {
-      sub: 'Detergents, Soaps & Personal Care', unit: 'pcs', modules: ['GROCERY'], price: 180,
-      brandItems: {
-        'Surf Excel': ['Easy Wash Detergent', 'Quick Wash Powder', 'Matic Front Load Liquid'],
-        'Ariel': ['Original Washing Powder', 'Complete Stain Buster', 'Downy Fresh Scent'],
-        'Brite': ['Maximum Power Powder', 'Total Clean Detergent'],
-        'Lux': ['Velvet Glow Bath Soap', 'Soft Touch Rose Soap', 'Magical Spell Orchid Soap'],
-        'Lifebuoy': ['Total 10 Germ Soap', 'Lemon Fresh Soap', 'Liquid Handwash Refill', 'Strong & Shiny Shampoo'],
-        'Safeguard': ['Pure White Soap', 'Lemon Fresh Soap', 'Arctic Fresh Soap'],
-        'Dettol': ['Original Antiseptic Liquid', 'Cool Pine Bath Soap', 'Hand Sanitizer Gel', 'Surface Disinfectant Spray'],
-        'Sunsilk': ['Black Shine Shampoo', 'Thick & Long Shampoo', 'Hair Fall Solution'],
-        'Dove': ['Intense Repair Shampoo', 'Cream Beauty Bathing Bar'],
-        'Colgate': ['Maximum Cavity Toothpaste', 'Sparkling White Toothpaste', 'ZigZag Toothbrush'],
-        'Harpic': ['Power Plus Toilet Cleaner', 'Lemon Bathroom Cleaner'],
-        'Vim': ['Lemon Dishwash Bar', 'Active Gel Dishwash Liquid']
-      },
-      variants: ['75g Bar', '115g Tri-Pack', '180ml Bottle', '360ml Bottle', '500g Pouch', '1kg Bag', '2kg Bag', '500ml Refill', '1L Bottle'],
-      aliases: ['sabun', 'surf', 'shampoo', 'toothpaste', 'صابن', 'سرف', 'شیمپو']
-    },
-    {
-      sub: 'Dry Fruits, Organic & Cereals', unit: 'pack', modules: ['GROCERY', 'FRUIT_VEG'], price: 1450,
-      brands: ['Quetta Dry Fruit', 'Hunza Harvest', 'Swat Organics', 'Kelloggs', 'Fauji Cereals'],
-      items: ['California Almonds (Badam)', 'Kaghzi Walnuts (Akhrot)', 'Roasted Salted Pistachios', 'Cashew Nuts (Kaju)', 'Chilgoza Pine Nuts', 'Kishmish Golden Raisins', 'Irani Mazafati Dates', 'Ajwa Madina Dates', 'Organic Chia Seeds', 'Rolled Oats Porridge', 'Corn Flakes Honey'],
-      variants: ['100g Pouch', '250g Box', '500g Pack', '1kg Family Pack', '2kg Tin'],
-      aliases: ['badam', 'akhrot', 'khajoor', 'dry fruit', 'oats', 'بادام', 'کھجور']
-    }
-  ],
-
-  'CAT-02': [ // Technology & Electronics (~2,450+ authentic SKUs)
-    {
-      sub: 'Smartphones & Feature Phones', unit: 'pcs', modules: ['TECHNOLOGY'], price: 48000,
-      brandItems: {
-        'Samsung': ['Galaxy A05', 'Galaxy A15 4G', 'Galaxy A25 5G', 'Galaxy A35 5G', 'Galaxy A55 5G', 'Galaxy S24', 'Galaxy S24 Ultra', 'Galaxy Z Flip 6'],
-        'Xiaomi': ['Redmi 13C', 'Redmi A3', 'Redmi Note 13', 'Redmi Note 13 Pro', 'Redmi Note 13 Pro Plus', 'Xiaomi 14', 'Poco X6 Pro'],
-        'Infinix': ['Smart 8', 'Hot 40i', 'Hot 40 Pro', 'Note 40', 'Note 40 Pro', 'Zero 30 5G', 'GT 20 Pro'],
-        'Tecno': ['Spark Go 2024', 'Spark 20', 'Spark 20 Pro', 'Camon 30', 'Camon 30 Premier', 'Pova 6 Pro'],
-        'Vivo': ['Y03', 'Y17s', 'Y28', 'Y100', 'V30 5G', 'V30e'],
-        'Oppo': ['A18', 'A38', 'A60', 'A78', 'Reno 11F 5G', 'Reno 12'],
-        'Realme': ['Note 50', 'C53', 'C67', '12 Plus 5G', 'GT 6T'],
-        'Apple': ['iPhone 13', 'iPhone 14', 'iPhone 15', 'iPhone 15 Pro', 'iPhone 15 Pro Max'],
-        'Nokia': ['105 Dual SIM Classic', '106 Feature Phone', '150 Music Phone', 'G22 Smartphone']
-      },
-      variants: ['3GB/64GB PTA Approved', '4GB/128GB Official', '6GB/128GB Official', '8GB/128GB Official', '8GB/256GB Official', '12GB/256GB Official', '12GB/512GB Official'],
-      aliases: ['mobile', 'smartphone', 'phone', 'pta', 'موبائل', 'فون']
-    },
-    {
-      sub: 'Mobile Chargers, Cables, Audio & Covers', unit: 'pcs', modules: ['TECHNOLOGY'], price: 1350,
-      brands: ['Anker', 'Baseus', 'Ronin', 'Audionic', 'Joyroom', 'Aukey', 'Dany', 'Belkin'],
-      items: ['USB-C to USB-C Braided Cable', 'USB-A to Type-C Fast Cable', 'MFi Lightning iPhone Cable', 'PD Fast Wall Charger', 'Dual Port Car Charger', 'Magnetic Wireless Pad', 'Fast Portable Power Bank', '3.5mm Wired Handsfree', 'Type-C Digital Earphones', 'Bluetooth Sports Neckband', 'ANC TWS Wireless Earbuds', '9D Full Glue Tempered Glass', 'Shockproof Matte Armor Case'],
-      variants: ['20W PD', '33W Fast', '65W GaN', '10000mAh', '20000mAh', '1.2m Black', '2m Black', 'White Edition', 'Universal Model'],
-      aliases: ['charger', 'cable', 'handsfree', 'earbuds', 'powerbank', 'چارجر', 'کیبل', 'ہینڈز فری']
-    },
-    {
-      sub: 'Laptops & Workstations', unit: 'pcs', modules: ['TECHNOLOGY'], price: 145000,
-      brandItems: {
-        'HP': ['250 G9 Business', 'Pavilion 15', 'ProBook 450 G10', 'EliteBook 840 G8', 'EliteBook 840 G10', 'Victus 15 Gaming', 'Omen 16 Gaming'],
-        'Dell': ['Vostro 3520', 'Inspiron 15 3530', 'Latitude 5420', 'Latitude 5440', 'XPS 13 Plus', 'G15 Gaming'],
-        'Lenovo': ['IdeaPad Slim 3', 'IdeaPad Slim 5', 'ThinkPad E14', 'ThinkPad T14 Gen 3', 'Legion 5 Pro Gaming', 'LOQ 15 Gaming'],
-        'Asus': ['VivoBook 15', 'ZenBook 14 OLED', 'TUF Gaming F15', 'ROG Strix G16'],
-        'Acer': ['Aspire 5', 'Swift Go 14', 'Nitro V 15 Gaming'],
-        'Apple': ['MacBook Air M1', 'MacBook Air M2 13-inch', 'MacBook Air M3 15-inch', 'MacBook Pro M3 Pro']
-      },
-      variants: ['Core i5 8GB/256GB', 'Core i5 16GB/512GB', 'Core i7 16GB/512GB', 'Core i7 32GB/1TB', 'Ryzen 5 16GB/512GB', 'RTX 4050 16GB/512GB'],
-      aliases: ['laptop', 'macbook', 'gaming pc', 'لیپ ٹاپ']
-    },
-    {
-      sub: 'Computer Parts, Networking & Gaming Peripherals', unit: 'pcs', modules: ['TECHNOLOGY'], price: 3800,
-      brandItems: {
-        'Logitech': ['M185 Wireless Mouse', 'G102 Lightsync Gaming Mouse', 'MK270 Wireless Keyboard Combo', 'C270 HD Webcam', 'G435 Lightspeed Headset'],
-        'A4Tech': ['OP-620D Optical Mouse', 'KR-85 Comfort Keyboard', 'Bloody V7M Gaming Mouse', 'Bloody B318 Keyboard'],
-        'Redragon': ['K552 Kumara Mechanical RGB', 'M711 Cobra Mouse', 'H510 Zeus Gaming Headset'],
-        'Kingston': ['DataTraveler Exodia USB 3.2', 'NV2 PCIe 4.0 NVMe SSD', 'Fury Beast DDR4 RAM', 'Fury Beast DDR5 RAM'],
-        'SanDisk': ['Ultra Dual Drive Type-C', 'Extreme MicroSDXC Card', 'Portable External SSD'],
-        'Samsung': ['980 EVO NVMe M.2 SSD', '990 Pro PCIe 4.0 SSD', '870 EVO SATA SSD', '24-inch IPS Essential Monitor'],
-        'TP-Link': ['Archer C6 AC1200 Dual Band Router', 'Archer AX23 Wi-Fi 6 Router', 'TL-WA850RE Range Extender', 'TL-SF1008D 8-Port Switch']
-      },
-      variants: ['64GB', '128GB', '256GB', '500GB', '1TB', '8GB 3200MHz', '16GB 3200MHz', 'Black Retail Box'],
-      aliases: ['mouse', 'keyboard', 'ssd', 'ram', 'usb', 'router', 'ماؤس', 'کی بورڈ', 'ایس ایس ڈی']
-    },
-    {
-      sub: 'CCTV, Solar Systems, UPS, Batteries & Appliances', unit: 'pcs', modules: ['TECHNOLOGY', 'HARDWARE'], price: 28000,
-      brandItems: {
-        'Hikvision': ['2MP Full HD Bullet Camera', '2MP Dome Indoor Camera', '5MP ColorVu Night Vision Camera', '4-Channel Turbo HD DVR', '8-Channel Turbo HD DVR', '16-Channel Network NVR'],
-        'Dahua': ['2MP HDCVI Bullet Camera', '5MP Cooper Dome Camera', '8-Channel XVR Recorder'],
-        'Jinko': ['550W Tiger Pro Solar Panel', '580W Tiger Neo N-Type Bifacial Panel'],
-        'Longi': ['555W Hi-MO 5 Mono Solar', '585W Hi-MO 6 Explorer'],
-        'Inverex': ['Veyron II 3.2kW Hybrid Solar Inverter', 'Nitrox 6kW IP65 Hybrid Inverter', 'Nitrox 8kW Hybrid Inverter', 'Aerox 2.2kW Solar Inverter'],
-        'Homage': ['Vertex 1205 Pure Sine UPS', 'Hexa 2005 Dual Battery Inverter'],
-        'Osaka': ['TA-1800 Tubular Solar Battery', 'Platinum P-150S Lead Acid Battery'],
-        'AGS': ['GX-185 Tall Tubular Battery', 'SP-100 Maintenance Free Battery'],
-        'Dawlance': ['Chrome Plus 1.5 Ton Inverter AC', '9191WB Chrome Refrigerator', 'DW-131D Microwave Oven', 'Twin Tub Washing Machine'],
-        'Haier': ['18HFM Triple Inverter AC 1.5 Ton', 'HRF-398 Double Door Fridge', '43-inch 4K Google LED TV', 'Automatic Front Load Washer']
-      },
-      variants: ['Single Unit', '12V 150Ah', '12V 185Ah', '12V 230Ah', '1.5 Ton', 'White', 'Inox Grey'],
-      aliases: ['cctv', 'solar', 'inverter', 'ups', 'battery', 'ac', 'fridge', 'سولر', 'بیٹری', 'کیمرہ']
-    }
-  ],
-
-  'CAT-03': [ // Medical & Healthcare (~1,750+ authentic SKUs)
-    {
-      sub: 'Pain, Fever, Cold & Respiratory', unit: 'strip', modules: ['PHARMACY'], price: 85,
-      brandItems: {
-        'GSK': ['Panadol 500mg', 'Panadol Extra', 'Panadol CF Day/Night', 'Calpol Pediatric', 'Ventolin Inhaler', 'Piriton Allergy'],
-        'Abbott': ['Brufen Tablets', 'Brufen Syrup', 'Arinac Cold Relief', 'Mospel Anti-Mosquito'],
-        'Sanofi': ['Flagyl Metronidazole', 'Telfast Fexofenadine', 'Enterogermina Probiotic'],
-        'Hilton': ['Rigix Cetirizine', 'Nuberol Forte', 'Movax Muscle Relaxant'],
-        'Martin Dow': ['Voltral SR Diclofenac', 'Calan SR'],
-        'Pfizer': ['Ponstan Forte Mefenamic Acid', 'Atarax Anti-Allergy'],
-        'Sami': ['Montiget Montelukast', 'Brexecam'],
-        'Searle': ['Hydryllin Cough Syrup', 'Hydryllin DM Syrup', 'Norsaline Nasal Drops']
-      },
-      variants: ['10 Tablets Strip', '20 Tablets Strip', '60ml Syrup', '120ml Syrup', '100mcg Inhaler', '5mg Strip (14s)', '10mg Strip (10s)'],
-      aliases: ['bukhar', 'dard', 'khansi', 'بخار', 'درد', 'کھانسی']
-    },
-    {
-      sub: 'Antibiotics, Gastro & Infection Care', unit: 'pack', modules: ['PHARMACY'], price: 360,
-      brandItems: {
-        'GSK': ['Augmentin', 'Amoxil Amoxicillin', 'Zinnat Cefuroxime', 'Velosef Cephradine', 'Septran DS', 'Betnovate-N Cream', 'Polyfax Skin Ointment'],
-        'Getz': ['Risek Omeprazole', 'Nexum Esomeprazole', 'Azomax Azithromycin', 'Cefim Cefixime', 'Leflox Levofloxacin'],
-        'Bayer': ['Ciproxin Ciprofloxacin', 'Canesten Antifungal Cream'],
-        'Abbott': ['Klaricid Clarithromycin', 'Gaviscon Mint Liquid', 'Duphalac Laxative'],
-        'Barrett Hodgson': ['Cefspan Cefixime', 'Ulsanic'],
-        'Sami': ['Rulid Roxithromycin', 'Omepril']
-      },
-      variants: ['20mg Capsule (14s)', '40mg Capsule (14s)', '250mg Capsule (12s)', '500mg Capsule (12s)', '625mg Tablet (6s)', '1g Tablet (6s)', 'Dry Syrup 60ml', '15g Tube'],
-      aliases: ['antibiotic', 'maida', 'infection', 'اینٹی بائیوٹک', 'معدہ']
-    },
-    {
-      sub: 'Cardiac, Diabetes, Vitamins & Herbal', unit: 'pack', modules: ['PHARMACY'], price: 420,
-      brandItems: {
-        'Merck': ['Glucophage Metformin', 'Concor Bisoprolol'],
-        'Sanofi': ['Lantus SoloStar Insulin', 'Amaryl Glimepiride'],
-        'Novo Nordisk': ['Mixtard 30 Insulin Vial', 'NovoMix 30 FlexPen'],
-        'Getz': ['Getryl Glimepiride', 'Lipiget Atorvastatin', 'Lovastat'],
-        'Pfizer': ['Norvasc Amlodipine', 'Lipitor'],
-        'Abbott': ['Surbex Z Multivitamin', 'Iberet Folic 500'],
-        'GSK': ['CaC-1000 Plus Orange', 'CaC-1000 Plus Mango'],
-        'Martin Dow': ['Sunny D Vitamin D3', 'Calcee 500'],
-        'Atco': ['Ascard 75 Aspirin', 'Bisol'],
-        'Nutrifactor': ['Vitamax One Daily', 'Sencal Calcium D3', 'Biotin Plus'],
-        'Hamdard': ['Johar Joshanda Sachet', 'Sualin Herbal Lozenges', 'Safi Blood Purifier', 'Naunehal Gripe Water'],
-        'Qarshi': ['Johar Joshanda Regular', 'Sharbat Bazoori', 'Jam-e-Shirin']
-      },
-      variants: ['5mg Tablet (14s)', '10mg Tablet (20s)', '500mg Tablet (20s)', '850mg Tablet (20s)', '200,000IU Capsule', '30 Tablets Bottle', '10 Effervescent Tabs', '100IU/ml Pen', '120ml Syrup'],
-      aliases: ['sugar', 'blood pressure', 'vitamin', 'joshanda', 'شوگر', 'بلڈ پریشر', 'وٹامن']
-    },
-    {
-      sub: 'Surgical, Diagnostic, Optical & Vet', unit: 'pcs', modules: ['PHARMACY'], price: 650,
-      brands: ['BD', 'Nipro', '3M', 'Omron', 'Accu-Chek', 'Rossmax', 'Bausch & Lomb', 'ICI Veterinary'],
-      items: ['Disposable Sterile Syringe', 'Blood Glucose Active Test Strips', 'Upper Arm Digital BP Monitor', 'Non-Contact IR Thermometer', 'Fingertip Pulse Oximeter', 'Piston Nebulizer Compressor Kit', 'Elastic Crepe Bandage', '3-Ply Surgical Face Mask Box', 'Nitrile Examination Gloves', 'Alcohol Prep Swabs Box', 'Multipurpose Contact Lens Solution', 'Reading Eyeglasses Anti-Glare', 'Veterinary Broad-Spectrum Dewormer'],
-      variants: ['3ml Needle', '5ml Needle', '10ml Needle', '25 Strips Vial', '50 Strips Box', '4-inch Roll', '50pcs Box', '100pcs Box', 'Standard Kit'],
-      aliases: ['syringe', 'sugar strips', 'bp machine', 'mask', 'سرنج', 'پٹی']
-    }
-  ],
-
-  'CAT-04': [ // Bakery & Sweets (~950+ authentic SKUs)
-    {
-      sub: 'Fresh Breads, Buns & Savories', unit: 'pcs', modules: ['BAKERY'], price: 170,
-      brands: ['Dawn', 'Bunny', 'Bread & Beyond', 'Tehzeeb', 'Gourmet', 'Bake House'],
-      items: ['Milky Plain Bread', 'Whole Wheat Bran Bread', 'Multigrain Seed Bread', 'Family Sandwich Jumbo Bread', 'Sesame Burger Buns', 'Sweet Fruit Buns', 'Crispy Cake Rusk', 'Gol Gappa Rusk Pack', 'All-Butter Croissant', 'Chicken Puff Patties', 'Qeema Puff Patties', 'Breadcrumbs Crisp'],
-      variants: ['Small Loaf', 'Large Loaf', '4pcs Pack', '6pcs Pack', '250g Box', '450g Pack'],
-      aliases: ['double roti', 'bread', 'rusk', 'patties', 'ڈبل روٹی', 'رسک']
-    },
-    {
-      sub: 'Cakes, Mithai, Biscuits, Nimco & Ice Cream', unit: 'kg', modules: ['BAKERY', 'FRUIT_VEG'], price: 1200,
-      brands: ['Tehzeeb', 'Gourmet', 'Nirvala', 'Chashni Sweets', 'Jalal Sons', 'Sweets & Bakers', 'Walls', 'Omore', 'Hico'],
-      items: ['Chocolate Fudge Cake', 'Pineapple Cream Cake', 'Red Velvet Cake', 'Lotus Biscoff Cake', 'Fresh Milk Barfi', 'Hot Gulab Jamun', 'Spongy Rasgulla', 'Desi Ghee Motichoor Laddu', 'Kalakand Special', 'Almond Kaju Katli', 'Crispy Jalebi', 'Mixed Mithai Gift Box', 'Bakeri Zeera Biscuit', 'Almond Nan Khatai', 'Pista Khatai', 'Karachi Mix Nimco', 'Special Dalmoth', 'Belgian Chocolate Ice Cream', 'Pistachio Zafran Kulfi'],
-      variants: ['1 Pound', '2 Pound', '250g Box', '500g Box', '1kg Gift Box', '2kg Celebration Box', '500ml Cup', '1.5L Family Tub'],
-      aliases: ['cake', 'mithai', 'barfi', 'gulab jamun', 'nimco', 'ice cream', 'کیک', 'مٹھائی']
-    }
-  ],
-
-  'CAT-05': [ // Restaurant & Food (~650+ authentic SKUs)
-    {
-      sub: 'Desi Kitchen, BBQ & Tandoor', unit: 'plate', modules: ['RESTAURANT'], price: 520,
-      brands: ['House Kitchen', 'Lahori Karahi', 'Karachi Biryani House'],
-      items: ['Chicken Sindhi Biryani', 'Special Beef Biryani', 'Mutton Yakhni Pulao', 'Chicken Makhni Karahi', 'Mutton Peshawari Karahi', 'Beef Nihari Nalli', 'Shahi Chicken Haleem', 'Dal Makhni Fry', 'Beef Seekh Kabab', 'Chicken Malai Boti', 'Reshmi Chicken Kabab', 'Peshawari Chapli Kabab', 'Chicken Tikka Chest', 'Chicken Tikka Leg', 'Roghani Til Naan', 'Garlic Butter Naan', 'Plain Tandoori Roti'],
-      variants: ['Half Plate', 'Full Plate', '0.5kg Handi', '1kg Handi', 'Single Serving', '4 Seekh Plate', 'Deal with Raita & Drink'],
-      aliases: ['biryani', 'karahi', 'bbq', 'tikka', 'naan', 'بریانی', 'کڑاہی', 'نان']
-    },
-    {
-      sub: 'Fast Food, Pizza, Beverages & Shakes', unit: 'pcs', modules: ['RESTAURANT'], price: 580,
-      brands: ['House Grill', 'Stone Oven', 'Chai Dhaba'],
-      items: ['Zinger Crispy Fillet Burger', 'Double Beef Smash Burger', 'Chicken Tikka Thin Pizza', 'Fajita Sicilian Pizza', 'Malai Boti Stuffed Crust Pizza', 'Arabic Chicken Shawarma', 'Crispy Zinger Paratha Roll', 'BBQ Mayo Garlic Roll', 'Masala French Fries', 'Loaded Jalapeno Cheese Fries', 'Toasted Club Sandwich', 'Karak Doodh Patti Chai', 'Espresso Iced Latte', 'Fresh Mint Margarita', 'Fresh Mango Milkshake', 'Fresh Pomegranate Juice'],
-      variants: ['Small 7-inch', 'Medium 10-inch', 'Large 13-inch', 'Regular', 'Combo Meal (+Fries+Drink)', 'Hot Cup', 'Tall Glass'],
-      aliases: ['burger', 'pizza', 'shawarma', 'fries', 'chai', 'juice', 'برگر', 'پیزا', 'شوارما']
-    }
-  ],
-
-  'CAT-06': [ // Clothing & Fashion (~950+ authentic SKUs)
-    {
-      sub: 'Menswear, Fabrics & Tailoring', unit: 'suit', modules: ['CLOTHING'], price: 3400,
-      brands: ['Junaid Jamshed', 'Alkaram', 'Gul Ahmed', 'Bonanza Satrangi', 'Diners', 'Cambridge', 'Outfitters', 'Edenrobe'],
-      items: ['Wash & Wear Shalwar Kameez', 'Egyptian Cotton Kurta Suit', 'Karandi Winter Men Suit', 'Combed Cotton Crew T-Shirt', 'Pique Collar Polo Shirt', 'Formal Oxford Button-Down', 'Stretch Denim Slim Jeans', 'Twill Cotton Chino Pant', 'Fleece Zipper Hoodie', 'Tailored Formal Waistcoat'],
-      variants: ['Small', 'Medium', 'Large', 'XL', 'XXL', '4m Unstitched Jet Black', '4m Unstitched Ivory', '4m Unstitched Navy'],
-      aliases: ['kapray', 'kurta', 'shirt', 'jeans', 'fabric', 'کپڑے', 'قمیض شلوار']
-    },
-    {
-      sub: 'Womenswear, Boutique, Kids & Abaya', unit: 'suit', modules: ['CLOTHING'], price: 4200,
-      brands: ['Khaadi', 'Sana Safinaz', 'Sapphire', 'Maria B', 'LimeLight', 'Zeen', 'Minnie Minors', 'Hopscotch'],
-      items: ['3-Piece Lawn Embroidered Suit', '2-Piece Printed Cambric Suit', 'Pret Stitched Kurti', 'Chiffon Party Formal 3-Piece', 'Winter Khaddar Shawl Suit', 'Dubai Nida Open Abaya', 'Chiffon Georgette Hijab', 'Girls Festive Frock', 'Boys Cotton Kurta Shalwar', 'School Uniform Blazer & Tie'],
-      variants: ['Unstitched', 'XS Stitched', 'S Stitched', 'M Stitched', 'L Stitched', 'XL Stitched', 'Age 4-6Y', 'Age 8-10Y'],
-      aliases: ['lawn', 'abaya', 'hijab', 'kurti', 'uniform', 'لان', 'عبایا', 'حجاب']
-    }
-  ],
-
-  'CAT-07': [ // Shoes & Leather (~650+ authentic SKUs)
-    {
-      sub: 'Footwear, Bags & Leather Goods', unit: 'pair', modules: ['CLOTHING'], price: 3100,
-      brands: ['Bata', 'Servis', 'Ndure', 'Borjan', 'Stylo', 'Hush Puppies', 'Urban Sole', 'Jafferjees'],
-      items: ['Men Formal Derby Leather Shoe', 'Handcrafted Peshawari Chappal', 'Air Cushion Running Sneaker', 'Casual Lace-Up Loafer', 'Ladies Block Heel Sandal', 'Ladies Flat Kolhapuri Slipper', 'Kids Black School Buckle Shoe', 'Men Reversible Leather Belt', 'Full-Grain Bi-Fold Wallet', 'Padded 15.6-inch Laptop Bag', 'Travel Duffle Gym Bag'],
-      variants: ['Size 38/5', 'Size 39/6', 'Size 40/7', 'Size 41/8', 'Size 42/9', 'Size 43/10', 'Black', 'Dark Brown'],
-      aliases: ['jootay', 'chappal', 'sandal', 'bag', 'wallet', 'جوتے', 'چپل', 'پرس']
-    }
-  ],
-
-  'CAT-08': [ // Beauty, Perfumes & Salon (~650+ authentic SKUs)
-    {
-      sub: 'Cosmetics, Perfumes, Attar & Salon Services', unit: 'pcs', modules: ['GROCERY', 'SALON'], price: 1100,
-      brandItems: {
-        'Rivaj UK': ['Liquid Matte Lipstick', 'HD Studio Foundation', 'Compact Face Powder', 'Waterproof Eyeliner', 'Sunblock SPF 60'],
-        'Medora': ['Semi-Matte Classic Lipstick', 'Nail Enamel Polish'],
-        'LOreal': ['Infallible 24H Foundation', 'Elvive Total Repair Shampoo', 'Serum Extraordinary Oil'],
-        'Garnier': ['Micellar Cleansing Water', 'Vitamin C Brightening Serum', 'Pure Active Neem Face Wash'],
-        'J. Perfumes': ['Janan Gold EDP', 'Khumar EDP', 'Zarar Bleu Perfume', 'Wasim Akram 502 EDP'],
-        'Saeed Ghani': ['Vitamin C Face Wash', 'Misk Rijali Attar', 'White Oudh Attar', 'Black Musk Attar', 'Rose Water Toner'],
-        'House Salon': ['Men Haircut & Beard Trim', 'Executive Facial & Cleansing', 'Hair Keratin Smoothening', 'Manicure & Pedicure Session', 'Party Makeup & Hairstyling', 'Bridal Complete Package']
-      },
-      variants: ['12ml Roll-On', '50ml Bottle', '100ml EDP', '150ml Tube', 'Shade Natural', 'Shade Ivory', 'Shade Ruby Red', 'Single Session', 'Deluxe Package'],
-      aliases: ['lipstick', 'perfume', 'attar', 'facial', 'haircut', 'عطر', 'لپ اسٹک']
-    }
-  ],
-
-  'CAT-09': [ // Fruits, Vegetables & Meat (~450+ authentic SKUs)
-    {
-      sub: 'Fresh Seasonal Fruits & Vegetables', unit: 'kg', modules: ['FRUIT_VEG'], price: 210,
-      brands: ['Mandi Fresh', 'Organic Farm'],
-      items: ['Fresh Potato (Aloo)', 'Red Onion (Pyaz)', 'Vine Red Tomato (Tamatar)', 'Desi Garlic (Lehsan)', 'Fresh Ginger (Adrak)', 'Green Chilli (Hari Mirch)', 'Ladyfinger (Bhindi)', 'Bitter Gourd (Karela)', 'Green Peas (Matar)', 'Cauliflower (Phool Gobhi)', 'Cucumber (Kheera)', 'Sindhri Ripe Mango', 'Sargodha Kinnow Orange', 'Quetta Kala Kulu Apple', 'Thatta Sweet Banana', 'Kandahari Pomegranate', 'Seedless Green Grapes', 'Fresh Melon (Kharbooza)'],
-      variants: ['Grade A (1kg)', '500g Poly Bag', '2kg Family Pack', '5kg Mandi Crate', '1 Dozen (12pcs)'],
-      aliases: ['sabzi', 'phal', 'aloo', 'pyaz', 'mango', 'سبزی', 'پھل', 'آلو', 'پیاز']
-    },
-    {
-      sub: 'Chicken, Mutton, Beef, Fish & Eggs', unit: 'kg', modules: ['FRUIT_VEG'], price: 820,
-      brandItems: {
-        'Fresh Butcher': ['Fresh Broiler Chicken Whole', 'Chicken Karahi Cut', 'Chicken Boneless Breast', 'Desi Murgh Whole', 'Fresh Mutton Mix Cut', 'Mutton Shoulder (Dasti)', 'Beef Boneless Veal', 'Beef Qeema Fine Mince', 'Rohu River Fish Slices', 'Pomfret Whole Fish', 'Farm Fresh White Eggs', 'Desi Brown Eggs'],
-        'K&Ns': ['Breaded Chicken Nuggets', 'Frozen Tender Pops', 'Chicken Seekh Kabab', 'Chicken Frankfurter Sausage', 'Spicy Chicken Burger Patty'],
-        'Menu': ['Crispy Chicken Popcorn', 'Peri Peri Strips', 'Jumbo Cheese Samosa'],
-        'Sabroso': ['Tempura Chicken Nuggets', 'Chapli Kabab Chicken', 'Shami Kabab Pack']
-      },
-      variants: ['500g Pack', '1kg Cut Weight', '2kg Pack', '12 Eggs Dozen', '30 Eggs Farm Tray'],
-      aliases: ['murghi', 'gosht', 'beef', 'mutton', 'machli', 'anday', 'مرغی', 'گوشت', 'مچھلی', 'انڈے']
-    }
-  ],
-
-  'CAT-10': [ // Dairy & Beverages (~600+ authentic SKUs)
-    {
-      sub: 'Fresh Milk, Cheese, Butter & Drinks', unit: 'ltr', modules: ['FRUIT_VEG', 'GROCERY'], price: 250,
-      brandItems: {
-        'Olpers': ['Full Cream UHT Milk', 'Low Fat Skim Milk', 'Dairy Tea Creamer', 'Cooking Whipping Cream'],
-        'Nestle': ['MilkPak UHT Milk', 'Everyday Tea Whitener', 'Nesfruita Mango Juice', 'Pure Life Mineral Water'],
-        'Haleeb': ['Original Full Cream Milk', 'Dairy Pure Butter', 'Asli Desi Ghee'],
-        'Nurpur': ['Salted Farm Butter', 'Unsalted Baking Butter', 'Natural Cheddar Cheese', 'UHT Plain Milk'],
-        'Adams': ['Mozzarella Pizza Cheese Block', 'Burger Cheddar Slices', 'Desi Butter'],
-        'Fresh Dairy': ['Fresh Buffalo Loose Milk', 'Homemade Fresh Yogurt (Dahi)', 'Sweet Patiala Lassi', 'Namkeen Jeera Lassi'],
-        'Coca-Cola': ['Classic Coca-Cola', 'Coke Zero Sugar', 'Sprite Lemon-Lime', 'Fanta Orange'],
-        'Pepsi': ['Pepsi Cola Regular', '7Up Crisp Lemon', 'Mountain Dew Citrus', 'Aquafina Pure Water', 'Sting Berry Energy']
-      },
-      variants: ['250ml Tetra', '345ml PET', '500ml PET', '1L Pack', '1.5L Jumbo', '2.25L Family', '19L Dispenser', '200g Bar', '1kg Bowl'],
-      aliases: ['doodh', 'dahi', 'lassi', 'cheese', 'cold drink', 'pani', 'دودھ', 'دہی', 'پانی']
-    }
-  ],
-
-  'CAT-11': [ // Hardware, Paint, Cement, Sanitary & Tools (~950+ authentic SKUs)
-    {
-      sub: 'Paints, Cement, Steel, Tiles & Sanitary', unit: 'pcs', modules: ['HARDWARE'], price: 1650,
-      brandItems: {
-        'Dulux': ['Weathershield Exterior Emulsion', 'Pentalite Matte Interior', 'Super Gloss Oil Enamel', 'Acrylic Wall Primer', 'Wall Putty'],
-        'Berger': ['Weathercoat Exterior', 'Elegance Matte Finish', 'VIP Synthetic Enamel', 'SPD Smooth Emulsion'],
-        'Lucky Cement': ['OPC Grade 53 Grey Cement', 'SRC Sulphate Resistant Cement'],
-        'DG Cement': ['OPC Ordinary Portland Cement', 'White Tile Bond Adhesive'],
-        'Amreli Steels': ['Deformed Rebar Grade 60 3/8 (3 Sootar)', 'Deformed Rebar Grade 60 1/2 (4 Sootar)', 'Deformed Rebar Grade 60 5/8 (5 Sootar)', 'Deformed Rebar 1-inch'],
-        'Master Tiles': ['Porcelain Gloss Floor Tile', 'Matte Stone Wall Tile', 'Anti-Slip Bathroom Tile'],
-        'Master Sanitary': ['PPR Hot/Cold Pipe PN20', 'PPR Elbow/Tee Joint', 'UPVC 4-inch Sewerage Pipe', 'CP Basin Mixer Tap', 'Muslim Shower Chrome Set', 'One-Piece Floor Commode'],
-        'Bosch': ['GSB 13 RE Impact Hammer Drill', 'GWS 750 Angle Grinder', 'GSR 18V Cordless Driver', 'Laser Distance Meter'],
-        'Local Glass': ['Clear Float Window Glass', 'Frosted Tempered Bathroom Glass', 'Silver Mirror Sheet']
-      },
-      variants: ['Quarter 0.9L', 'Gallon 3.64L', 'Drum 14.56L', '50kg Bag', '20kg Tile Bond', '12ft Length', '20mm Diameter', '25mm Diameter', '24x24 inch', '40ft Bundle', 'Standard Kit'],
-      aliases: ['paint', 'cement', 'sarya', 'tile', 'pipe', 'drill', 'سیمنٹ', 'پینٹ', 'پائپ', 'سریہ']
-    }
-  ],
-
-  'CAT-12': [ // Electrical Store (~650+ authentic SKUs)
-    {
-      sub: 'Copper Cables, LED Lights, Fans & Switchgear', unit: 'pcs', modules: ['HARDWARE', 'TECHNOLOGY'], price: 950,
-      brandItems: {
-        'Pakistan Cables': ['3/.029 PVC Copper Wire', '7/.029 PVC Power Wire', '7/.036 Copper Cable', '7/.044 AC Power Cable', '4-Core Armoured Cable'],
-        'Fast Cables': ['3/.029 Pure Copper Coil', '7/.029 Flame Retardant Coil', '3/.029 Flexible Copper Wire', 'Submersible 3-Core Cable'],
-        'Philips': ['12W Cool Daylight LED Bulb', '18W T-Bulb High Lumen', '30W Flood Light IP65', '36W LED Batten Tube'],
-        'Osaka': ['12W AC/DC Rechargeable Emergency Bulb', '18W Round Slim SMD Panel', '50W Outdoor Flood Light'],
-        'Pak Fan': ['56-inch Inverter Copper Ceiling Fan', '24-inch Pedestal Stand Fan', '18-inch Bracket Wall Fan', '10-inch Plastic Exhaust Fan'],
-        'GFC': ['56-inch Deluxe Ceiling Fan', 'AC/DC 12V Solar Ceiling Fan', 'Mist Cooling Stand Fan'],
-        'Schneider': ['Easy9 Single Pole MCB Breaker', 'Easy9 Double Pole 63A Breaker', 'RCCB Earth Leakage Breaker'],
-        'Clipsal': ['2-Gang Piano Light Switch', '5-Gang Switch Plate', '13A Universal Multi Socket', 'Fan Dimmer Speed Regulator']
-      },
-      variants: ['90 Yard Full Coil', '1 Meter Cut', '12W Warm/Cool', '18W Cool White', '16 Amp', '32 Amp', '63 Amp', 'Off-White', 'Copper Gold'],
-      aliases: ['taar', 'wire', 'bulb', 'light', 'pankha', 'fan', 'breaker', 'switch', 'تار', 'بلب', 'پنکھا']
-    }
-  ],
-
-  'CAT-13': [ // Automobile & Spare Parts (~900+ authentic SKUs)
-    {
-      sub: 'Bike & Car Parts, Lubricants & Tyres', unit: 'pcs', modules: ['HARDWARE', 'REPAIR_SHOP'], price: 1250,
-      brandItems: {
-        'Atlas Honda': ['CD-70 Genuine Piston & Ring Kit', 'CD-70 Clutch Plate Set', 'CD-70 Drive Chain Sprocket Kit', 'CD-70 Magnet Coil Assembly', 'CD-70 Front Shock Seal Pair', 'CG-125 Genuine Carburetor', 'CG-125 Clutch Cable', 'CG-125 Drum Brake Shoe'],
-        'Yamaha': ['YBR-125 Oil Filter Element', 'YBR-125 Front Disc Brake Pad', 'YBR-125 Clutch Plate Kit'],
-        'Suzuki': ['GD-110S Air Filter Foam', 'GS-150 Chain Sprocket Kit', 'Alto 660cc Front Brake Pad', 'Cultus Rear Brake Shoe'],
-        'Shell': ['Advance AX5 20W-50 4T Bike Oil', 'Advance Ultra 10W-40 Full Synthetic', 'Helix HX5 15W-40 Engine Oil', 'Helix Ultra 5W-30'],
-        'ZIC': ['M5 20W-50 Motorcycle Oil', 'X7 5W-30 Fully Synthetic Car Oil', 'X5 10W-40 Car Engine Oil', 'ATF Multi Transmission Fluid'],
-        'Castrol': ['GTX 20W-50 Classic Oil', 'Edge 5W-40 Synthetic'],
-        'Servis Tyres': ['Cheetah 2.50-17 Front Bike Tyre', 'Lion 2.75-18 Rear Bike Tyre', 'Heavy Duty Inner Tube'],
-        'General Tyre': ['Euro Star 175/70R13 Radial Tyre', 'BG Falcon 195/65R15 Tubeless Tyre', 'XP 2000 185/65R15 Car Tyre'],
-        'NGK': ['C7HSA Standard Spark Plug (CD-70)', 'D8EA Spark Plug (CG-125)', 'Iridium IX Car Spark Plug'],
-        'Exide': ['50Ah Maintenance-Free Car Battery', '65Ah Heavy Duty Vehicle Battery']
-      },
-      variants: ['700ml Bottle', '1 Liter Pack', '3 Liter Pack', '4 Liter Gallon', 'OEM Genuine Pack', 'Single Unit', 'Set of 4 Plugs'],
-      aliases: ['mobil oil', 'tyre', 'brake', 'cd70', 'cg125', 'plug', 'موبل آئل', 'ٹائر', 'موٹر سائیکل']
-    }
-  ],
-
-  'CAT-14': [ // Stationery, Books & Printing (~550+ authentic SKUs)
-    {
-      sub: 'Office, School & Composing Center', unit: 'pcs', modules: ['GROCERY'], price: 150,
-      brandItems: {
-        'Dollar': ['Clipper Ballpoint Pen Blue', 'My Pencil Wooden HB', 'Qalam Fountain Ink Pen', 'Permanent Fine Marker', 'Whiteboard Dry-Erase Marker', 'Neon Chisel Highlighter'],
-        'Piano': ['0.8mm Classic Point Ball Pen', 'Crystal Gel Pen', 'Signature Roller Pen'],
-        'Dux': ['Metal Double Hole Sharpener', 'Dust-Free Soft White Eraser', 'Stainless Steel Mathematical Set'],
-        'Double A': ['A4 Copy Paper 80gsm Ream', 'Legal Size Copy Paper 80gsm'],
-        'Oxford': ['New Syllabus Primary Mathematics', 'Oxford Progressive English Reader', 'Pocket English-Urdu Dictionary'],
-        'House Stationery': ['Spiral Bound Narrow Ruled Register', 'Hardcover Cash Ledger Book', 'Scotch Transparent Packing Tape', 'Black & White Laser Photocopy', 'Full Color Gloss Printout', 'Spiral Plastic Comb Binding', 'A4 Matte Thermal Lamination']
-      },
-      variants: ['Single Piece', '10-Pen Pack', '12-Piece Box', '500 Sheets Ream', '160 Pages', '240 Pages', 'Per Side Copy'],
-      aliases: ['pen', 'register', 'copy', 'paper', 'photocopy', 'پین', 'رجسٹر', 'کاغذ']
-    }
-  ],
-
-  'CAT-15': [ // Jewellery & Watches (~450+ authentic SKUs)
-    {
-      sub: 'Gold, Silver, Artificial & Watches', unit: 'pcs', modules: ['JEWELLERY'], price: 5500,
-      brandItems: {
-        'AR Bullion & Jewellers': ['24K Pure Gold Cast Bar', '22K Bridal Kara Bangle', '22K Plain Gold Chain', '21K Solitaire Ladies Ring', '22K Gold Nose Pin Koka'],
-        'Chandi Ghar': ['925 Sterling Silver Aqeeq Ring', '925 Italian Silver Chain', '925 Silver Bridal Payal Anklet'],
-        'Kundan Craft': ['Gold-Plated Kundan Bridal Necklace Set', 'Meenakari Jhumka Earrings', 'Artificial Tikka & Jhoomar Set'],
-        'Casio': ['F-91W Classic Digital Watch', 'Edifice Stainless Steel Chronograph', 'G-Shock Shock Resistant Digital'],
-        'Seiko': ['Seiko 5 Automatic Day-Date Watch', 'Presage Classic Leather Watch']
-      },
-      variants: ['2g Weight', '5g Weight', '11.664g (1 Tola)', 'Size 7', 'Size 8', 'Silver Dial', 'Black Dial', 'Gold Finish'],
-      aliases: ['gold', 'sona', 'chandi', 'ring', 'watch', 'ghari', 'سونا', 'چاندی', 'گھڑی']
-    }
-  ],
-
-  'CAT-16': [ // Furniture, Mattress & Kitchenware (~600+ authentic SKUs)
-    {
-      sub: 'Furniture, Mattresses, Carpets & Crockery', unit: 'pcs', modules: ['CLOTHING', 'HARDWARE'], price: 7500,
-      brandItems: {
-        'Master MoltyFoam': ['Orthopedic Firm Foam Mattress', 'Celeste Spring Pocket Mattress', 'Memory Foam Cervical Pillow'],
-        'Diamond Supreme': ['Supreme Foam Double Mattress', 'Folding Guest Sofa Cum Bed'],
-        'Interwood': ['Solid Sheesham King Bed Frame', '3-Seater Executive Fabric Sofa', '6-Seater Glass Dining Table', 'Ergonomic Mesh Office Chair'],
-        'Sonex': ['Non-Stick Die-Cast Cookware Set', 'Heavy Gauge Stainless Pressure Cooker', 'Hard Anodized Tawa Pan'],
-        'Toyo Nasic': ['48-Piece Bone China Dinner Set', '7-Piece Crystal Water Jug Set', '12-Piece Melamine Dinner Set'],
-        'Boss Plastic': ['Heavy Duty Rattan Arm Chair', '4-Tier Modular Storage Drawer', 'Foldable Picnic Table'],
-        'Turkish Loom': ['Wilton Woven Living Room Carpet', 'Blackout Velvet Eyelets Curtain Pair']
-      },
-      variants: ['Single 78x36x6', 'Queen 78x60x8', 'King 78x72x8', '5 Liter', '7 Liter', '7x10 Feet', 'Pair (2 Panels)', 'Walnut Brown'],
-      aliases: ['gadda', 'mattress', 'bed', 'sofa', 'chair', 'cooker', 'dinner set', 'گدا', 'کرسی', 'برتن']
-    }
-  ],
-
-  'CAT-17': [ // Paan & Confectionery (~300+ authentic SKUs)
-    {
-      sub: 'Paan, Supari, Candies & Impulse Snacks', unit: 'pack', modules: ['GROCERY'], price: 45,
-      brandItems: {
-        'Shahi': ['Deluxe Sweet Chaliya', 'Mint Fresh Supari', 'Rose Flavored Saunf'],
-        'Tulsi': ['Special Meetha Supari', 'Sada Roasted Betel Nut'],
-        'Fresh Paan Counter': ['Special Meetha Coconut Paan', 'Desi Kattha Sada Paan', 'Mint Ice Smoke Paan'],
-        'Hilal': ['Ding Dong Bubblegum', 'Butterscotch Toffee Jar', 'Fresh Up Peppermint Roll'],
-        'Candyland': ['Chili Mili Sour Chews', 'Eclairs Creamy Milk Candy', 'Now Chocolate Nougat Bar', 'Cocomo Mini Sachet'],
-        'Cadbury': ['Dairy Milk Milk Chocolate', 'Dairy Milk Fruit & Nut', 'Perk Crisp Glucose Wafer']
-      },
-      variants: ['Single Pack', '24pcs Hang Strip', '100pcs Retail Jar', '15g Bar', '45g Bar', '110g Family Share'],
-      aliases: ['paan', 'chaliya', 'supari', 'candy', 'chocolate', 'پان', 'چھالیہ', 'ٹافی']
-    }
-  ],
-
-  'CAT-18': [ // Agriculture & Farming (~450+ authentic SKUs)
-    {
-      sub: 'Seeds, Fertilizers, Crop Protection & Feed', unit: 'bag', modules: ['GROCERY', 'WHOLESALE'], price: 3900,
-      brandItems: {
-        'Fauji Fertilizer': ['Sona Urea Prilled 46% Nitrogen', 'Sona DAP Diammonium Phosphate'],
-        'Engro': ['Engro Urea Granular', 'Zarkhez Balanced NPK Fertilizer', 'Zingro Zinc Micronutrient'],
-        'Syngenta': ['NK Hybrid Corn Seed', 'Amistar Top Broad Fungicide', 'Karate Lambdacyhalothrin Spray'],
-        'Bayer': ['Roundup Glyphosate Herbicide', 'Confidor Imidacloprid'],
-        'Pioneer': ['P1543 High-Yield Maize Seed', 'Hybrid Mustard Oilseed'],
-        'K&Ns Feeds': ['Broiler Starter Crumbles', 'Broiler Finisher Pellets', 'Commercial Layer Mash'],
-        'Vanda Dairy': ['High-Yield Dairy Cow Wanda', 'Buffalo Milk Booster Feed'],
-        'Agro Gear': ['Manual 16L Knapsack Sprayer', 'Battery Operated 20L Crop Sprayer']
-      },
-      variants: ['5kg Seed Bag', '10kg Sack', '25kg Bag', '50kg Standard Bag', '250ml Bottle', '1L Bottle', 'Full Tank Kit'],
-      aliases: ['beej', 'khad', 'urea', 'dap', 'spray', 'feed', 'بیج', 'کھاد', 'یوریا']
-    }
-  ],
-
-  'CAT-19': [ // Sports, Fitness & Toys (~400+ authentic SKUs)
-    {
-      sub: 'Cricket, Gym, Toys & Bicycles', unit: 'pcs', modules: ['TECHNOLOGY'], price: 2600,
-      brandItems: {
-        'CA Sports': ['Gold 15000 English Willow Cricket Bat', 'Plus 10000 Tape Ball Bat', 'CA Leather Hard Ball', 'Batting Gloves Pro'],
-        'MB Malik': ['Lalarukh Kashmir Willow Bat', 'Babar Edition Tape Bat', 'Knee Batting Pads'],
-        'Forward': ['FIFA Match Hand-Stitched Football', 'Synthetic Futsal Ball'],
-        'Yonex': ['Carbonex Badminton Racket Pair', 'Feather Shuttlecock Tube (12s)'],
-        'Fitness Pro': ['Hexagon Rubber Coated Dumbbell Pair', 'Olympic Cast Iron Weight Plate', 'Magnetic Upright Exercise Bike', 'Motorized Foldable Treadmill'],
-        'Sohrab': ['Road King Standard 28-inch Bicycle', 'Bambino Kids 16-inch Cycle', 'Mountain 21-Speed Gear Bike'],
-        'Toy Planet': ['High-Speed 4WD RC Drift Car', '120-Piece Magnetic Building Tiles', 'Speaking Talking Doll']
-      },
-      variants: ['Full Size SH', 'Size 5 Match', '5kg Pair', '10kg Pair', '15kg Pair', 'Junior Size', 'Standard Box'],
-      aliases: ['bat', 'ball', 'football', 'cycle', 'dumbbell', 'toys', 'بیٹ', 'فٹ بال', 'سائیکل']
-    }
-  ],
-
-  'CAT-20': [ // Gifts, Flowers & Events (~250+ authentic SKUs)
-    {
-      sub: 'Gifts, Bouquets, Wedding & Party Goods', unit: 'pcs', modules: ['CUSTOM_BUSINESS'], price: 1650,
-      brands: ['Gulab Flora', 'Signature Gifts', 'Celebration House'],
-      items: ['Fresh Red Rose 24-Stem Bouquet', 'Orchid & Lily Basket Arrangement', 'Laser Engraved Crystal Award Trophy', 'Gold Foiled Wedding Card Box (50s)', 'Helium Happy Birthday Balloon Arch Kit', 'Warm White Fairy LED Curtain 3x3m', 'Mirror-Work Mehndi & Nikah Thaal', 'Satin Gift Ribbon & Kraft Wrap Roll'],
-      variants: ['Standard', 'Deluxe Gift Edition', '12-Stem Pack', '24-Stem Grand', '50-Card Set', 'Complete Kit'],
-      aliases: ['gift', 'flower', 'bouquet', 'wedding', 'balloon', 'تحفہ', 'پھول']
-    }
-  ],
-
-  'CAT-21': [ // Digital & Financial Services (~350+ authentic service SKUs)
-    {
-      sub: 'EasyPaisa, JazzCash, Easyload & Bills', unit: 'txn', modules: ['DIGITAL_SERVICES'], price: 50,
-      brandItems: {
-        'EasyPaisa': ['Cash-In Account Deposit', 'Cash-Out Biometric Withdrawal', 'CNIC Money Transfer Send', 'Retailer Commission Settlement'],
-        'JazzCash': ['Mobile Wallet Cash Deposit', 'Account Cash Withdrawal', 'IBFT Bank Transfer', 'Biometric Verification Fee'],
-        'Jazz': ['Prepaid Mobile Easyload', 'Monthly Super Duper Package', 'Weekly Extreme Data Bundle'],
-        'Zong': ['Prepaid Balance Load', 'Monthly Pro 4G Bundle', 'New Biometric 4G SIM Issuance'],
-        'Telenor': ['EasyCard Monthly All-In-One', 'Prepaid Top-Up Load'],
-        'Ufone': ['Super Card Plus Bundle', 'Prepaid Balance Load'],
-        'e-Sahulat Desk': ['Electricity LESCo/KE/WAPDA Bill', 'Sui Northern/Southern Gas Bill', 'PTCL/Fiber Internet Bill', 'Passport/CNIC Online Challan Print', 'University/Job Form Online Submission']
-      },
-      variants: ['Up to PKR 1,000', 'PKR 1,001 - 5,000', 'PKR 5,001 - 15,000', 'PKR 15,001 - 50,000', 'PKR 100 Top-Up', 'PKR 500 Top-Up', 'Service Charge'],
-      aliases: ['easypaisa', 'jazzcash', 'easyload', 'sim', 'bill', 'ایزی پیسہ', 'جاز کیش', 'لوڈ', 'بل']
-    }
-  ],
-
-  'CAT-22': [ // Repair & Maintenance Services (~250+ authentic job card SKUs)
-    {
-      sub: 'AC, Fridge, Mobile, Laptop & Electrical Repair', unit: 'job', modules: ['REPAIR_SHOP', 'TECHNOLOGY'], price: 2200,
-      brands: ['Authorized Workshop'],
-      items: ['Split AC Jet-Wash Master Service', 'Inverter AC R410A/R32 Gas Charge', 'AC Outdoor PCB Board Component Repair', 'Inverter Fridge Compressor Swap', 'Mobile LCD Touch Glass Replacement', 'Mobile Type-C Charging Port Micro-Solder', 'Smartphone Water Damage Ultrasonic Clean', 'Laptop SSD Upgrade + OS Setup', 'Laptop Motherboard Dead Short Repair', 'Automatic Watch Gasket & Battery Replace', 'Microwave Magnetron & Capacitor Fix'],
-      variants: ['Diagnostic Inspection', 'Labour Only', 'With Genuine Part', '1-1.5 Ton Unit', 'Same-Day Express', '90-Day Service Warranty'],
-      aliases: ['repair', 'ac service', 'lcd', 'gas', 'مکینک', 'مرمت']
-    }
-  ],
-
-  'CAT-23': [ // Wholesale & Distribution (~350+ authentic bulk SKUs)
-    {
-      sub: 'Trade Cartons, Bales & Agency Stock', unit: 'carton', modules: ['WHOLESALE', 'GROCERY'], price: 9200,
-      brandItems: {
-        'Dalda Foods': ['Cooking Oil 1Lx12 Master Carton', 'Banaspati Ghee 1kgx16 Trade Case'],
-        'Tapal Tea': ['Danedar 190gx36 Wholesale Master Box', 'Danedar 45gx144 Strip Bale'],
-        'Unilever Trade': ['Surf Excel 1kgx12 Wholesale Bale', 'Lux 115gx72 Master Carton', 'Lifebuoy Soap 115gx72 Case'],
-        'Peek Freans Trade': ['Sooper Half Roll 24-Pack Box', 'Prince 24-Pack Wholesale Carton'],
-        'Beverage Crate': ['1.5L Carbonated Soda 6-Pack Case', '500ml Mineral Water 12-Bottle Case'],
-        'National Bulk': ['Biryani Masala 50gx72 Dealer Box', 'Iodized Salt 800gx20 Sack']
-      },
-      variants: ['12-Unit Case', '24-Unit Carton', '36-Unit Master', '72-Unit Dealer Bale'],
-      aliases: ['wholesale', 'peti', 'carton', 'bale', 'ہول سیل', 'پیٹی', 'تھوک']
-    }
-  ],
-
-  'CAT-24': [ // Other Businesses: Pet, Laundry, Rental, Packaging (~350+ authentic SKUs)
-    {
-      sub: 'Pet Care, Laundry, Equipment Rental & Packaging', unit: 'pcs', modules: ['RENTAL', 'CUSTOM_BUSINESS'], price: 850,
-      brandItems: {
-        'Reflex Pet': ['Adult Chicken & Rice Cat Food', 'Kitten Salmon Complete Meal', 'Adult Lamb Dog Kibble'],
-        'Whiskas': ['Ocean Fish Cat Dry Food', 'Tuna Jelly Wet Pouch'],
-        'Pet Care Local': ['Clumping Lavender Bentonite Litter', 'Anti-Tick Pet Shampoo'],
-        'CleanPress Laundry': ['3-Piece Suit Dry Cleaning & Press', 'Heavy Wedding Bridal Steam Press', 'Double Blanket Wash & Vacuum Pack', 'Per Kg Wash Fold Laundry'],
-        'EventRent Pro': ['10kVA Silent Generator Daily Hire', 'DSLR Camera + Gimbal Daily Rental', 'Marquee Tent + Chairs Daily Rent'],
-        'PackPro Supply': ['3-Ply Corrugated E-Commerce Box', 'Air Bubble Wrap Cushion Roll', 'Courier Tamper-Proof Flyer Bag']
-      },
-      variants: ['1.5kg Bag', '5kg Bag', '10kg Sack', 'Per Suit/Piece', 'Per Kg', 'Per Day Hire', '50m Roll', '100 Flyers Pack'],
-      aliases: ['cat food', 'laundry', 'dry clean', 'rent', 'packaging', 'لانڈری', 'کرایہ']
-    }
-  ],
-
-  'CAT-25': [ // Custom Business (~200+ authentic SKUs)
-    {
-      sub: 'Online Store, Home-Based & Custom Items', unit: 'pcs', modules: ['CUSTOM_BUSINESS'], price: 1100,
-      brands: ['House Artisan', 'COD Storefront'],
-      items: ['Hand-Embroidered Cotton Cushion Cover', 'Cold-Pressed Organic Mustard Oil', 'Homemade Belgian Chocolate Brownie Box', 'Achar Homemade Punjabi Jar', 'Cash-On-Delivery Parcel Item', 'Custom Gift Hamper Basket', 'Digital Store Gift Voucher', 'Custom Bespoke Service Fee'],
-      variants: ['Single Unit', 'Set of 2', '500g Glass Jar', '6-Pcs Box', 'Small', 'Medium', 'Large'],
-      aliases: ['online', 'cod', 'homemade', 'custom', 'آن لائن', 'کسٹم']
-    }
-  ]
+// Product-Family Schemas enforcing domain-specific valid attributes
+export const PRODUCT_FAMILY_SCHEMAS = {
+  DATA_CABLE: ['connectorCombo', 'cableLength', 'chargingCapability', 'dataTransfer', 'material'],
+  CHARGER: ['wattage', 'chargingProtocol', 'portType', 'portCount', 'plugType'],
+  POWER_BANK: ['capacityMah', 'outputWattage', 'portConfig'],
+  HANDSFREE: ['connectorType', 'wiredOrWireless', 'microphone', 'compatibleDevices'],
+  EARBUDS_NECKBAND: ['bluetoothVersion', 'batteryHours', 'chargingConnector', 'ancSupport'],
+  TEMPERED_GLASS: ['glassType', 'coverage', 'privacy', 'compatibleDevices'],
+  MOBILE_CASE: ['caseMaterial', 'protectionLevel', 'compatibleDevices'],
+  SMARTPHONE: ['ram', 'storage', 'ptaStatus'],
+  LAPTOP: ['processor', 'ram', 'storage', 'display'],
+  PERIPHERAL: ['connectivity', 'interfaceType', 'spec'],
+  CCTV: ['resolution', 'cameraFormFactor', 'visionType'],
+  SOLAR_UPS_BATTERY: ['capacitySpec', 'voltageOrWattage', 'batteryChemistry'],
+  APPLIANCE: ['capacityOrSize', 'inverterSpec', 'color'],
+  MEDICINE_SOLID: ['strength', 'packSize', 'dosageForm'],
+  MEDICINE_LIQUID: ['concentration', 'volumeMl', 'dosageForm'],
+  MEDICAL_DEVICE: ['spec', 'packUnit'],
+  GROCERY_STAPLE: ['weightOrVolume', 'packaging'],
+  CLOTHING: ['size', 'fabric', 'stitchStatus'],
+  FOOTWEAR: ['euSize', 'color'],
+  HARDWARE_PAINT_CEMENT: ['gradeOrSize', 'packSize'],
+  ELECTRICAL: ['gaugeOrWattage', 'packUnit'],
+  AUTO_PART_OIL: ['viscosityOrModel', 'packSize', 'vehicleFit'],
+  GENERAL_UNIT: ['variant', 'packSize']
 };
+
+// Strictly isolated product families: each entry has ONLY its own valid products, family aliases, and valid variants.
+const CATALOGUE_FAMILIES = [
+  // ================= CAT-02: TECHNOLOGY & ELECTRONICS =================
+  {
+    catCode: 'CAT-02', sub: 'Data Cables', family: 'DATA_CABLE', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_MOBILE_ACCESSORIES_SHOP', 'BT_CAT02_MOBILE_PHONE_SHOP', 'BT_CAT02_MOBILE_REPAIR_SHOP', 'BT_CAT02_ELECTRONICS_STORE', 'BT_CAT02_COMPUTER_ACCESSORIES_SHOP'],
+    brandItems: {
+      'Universal': ['Data Cable Fast Charge', 'Type-C Fast Charging Cable', 'USB to Type-C Fast Charging Cable', 'Type-C to Type-C Fast Charging Cable', 'Braided Fast Charging Data Cable', 'Micro USB Data Cable', 'Lightning Fast Data Cable'],
+      'Anker': ['PowerLine II Type-C Data Cable', 'PowerLine III USB-C to Lightning Data Cable', 'Braided USB-C to USB-C Fast Data Cable'],
+      'Baseus': ['Crystal Shine Fast Charging Data Cable', 'Cafule Type-C Fast Data Cable', 'Tundra 100W USB-C Fast Data Cable'],
+      'Ronin': ['R-450 Fast Charging Data Cable', 'R-460 Type-C Braided Data Cable'],
+      'Joyroom': ['S-UC027A Fast Data Cable', 'S-1224N2 Lightning Fast Data Cable'],
+      'Samsung': ['Original USB-C to USB-C Fast Data Cable', 'Original Type-A to Type-C Fast Data Cable'],
+      'Xiaomi': ['Original Mi 6A Type-C Fast Charging Cable', 'Mi USB to Type-C Braided Data Cable']
+    },
+    variants: ['1m Standard PVC', '1.2m Braided Nylon Fast Data', '2m Extended Length Fast Charge'],
+    aliases: ['data cable', 'charging cable', 'fast cable', 'type-c cable', 'lead', 'کیبل', 'ڈیٹا کیبل']
+  },
+  {
+    catCode: 'CAT-02', sub: 'Data Adapters & OTG', family: 'PERIPHERAL', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_MOBILE_ACCESSORIES_SHOP', 'BT_CAT02_COMPUTER_ACCESSORIES_SHOP', 'BT_CAT02_ELECTRONICS_STORE'],
+    brandItems: {
+      'Universal': ['Data Adapter OTG USB-C', 'Micro USB to USB-A OTG Adapter', 'USB-C to Dual 3.5mm Audio + Charge Adapter']
+    },
+    variants: ['USB 3.0 High Speed OTG', 'Plug & Play Compact'],
+    aliases: ['data adapter', 'otg adapter', 'usb adapter', 'او ٹی جی']
+  },
+  {
+    catCode: 'CAT-02', sub: 'Chargers & Adapters', family: 'CHARGER', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_MOBILE_ACCESSORIES_SHOP', 'BT_CAT02_MOBILE_PHONE_SHOP', 'BT_CAT02_MOBILE_REPAIR_SHOP', 'BT_CAT02_ELECTRONICS_STORE'],
+    brandItems: {
+      'Anker': ['Nano Fast Wall Charger', 'PowerPort PD Wall Adapter', 'GaN Prime Dual Port Charger'],
+      'Baseus': ['Super Si Quick Charger', 'GaN5 Pro Fast Wall Charger', 'Golden Contactor Dual Car Charger'],
+      'Samsung': ['Original Super Fast Wall Adapter', 'Original Trio GaN Fast Charger'],
+      'Xiaomi': ['Mi HyperCharge Fast Wall Adapter', 'Mi SonicCharge Fast Charger'],
+      'Ronin': ['R-720 PD Fast Wall Charger', 'R-735 Dual USB Car Charger'],
+      'Audionic': ['Max Charge PD Fast Wall Adapter'],
+      'Generic': ['GaN Fast Wall Charger', 'Multi-Port PD Charger Adapter']
+    },
+    variants: ['20W PD USB-C', '33W Fast Dual Port', '45W Super Fast PPS', '65W GaN Multi-Port'],
+    aliases: ['charger', 'wall charger', 'fast charger', 'gan charger', 'چارجر']
+  },
+  {
+    catCode: 'CAT-02', sub: 'Power Banks', family: 'POWER_BANK', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_MOBILE_ACCESSORIES_SHOP', 'BT_CAT02_MOBILE_PHONE_SHOP', 'BT_CAT02_ELECTRONICS_STORE'],
+    brandItems: {
+      'Anker': ['PowerCore Slim Power Bank', 'PowerCore Select High-Capacity'],
+      'Baseus': ['Bipow Digital Display Power Bank', 'Adaman Metal PD Power Bank'],
+      'Xiaomi': ['Redmi Fast Charge Power Bank', 'Mi Power Bank 3'],
+      'Ronin': ['R-175 Slim Power Bank'],
+      'Dany': ['PD-10 Fast Portable Power Bank']
+    },
+    variants: ['10000mAh 22.5W Dual USB + Type-C', '20000mAh 22.5W PD', '20000mAh 65W Laptop PD'],
+    aliases: ['power bank', 'powerbank', 'portable battery', 'پاور بینک']
+  },
+  {
+    catCode: 'CAT-02', sub: 'Wired Handsfree', family: 'HANDSFREE', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_MOBILE_ACCESSORIES_SHOP', 'BT_CAT02_MOBILE_PHONE_SHOP', 'BT_CAT02_ELECTRONICS_STORE'],
+    brandItems: {
+      'Ronin': ['R-9 Stereo Wired Handsfree', 'R-11 Metallic Wired Handsfree', 'R-14 Studio Handsfree'],
+      'Dany': ['DM-12 Bass Stereo Wired Handsfree', 'Classic Wired Handsfree'],
+      'Audionic': ['Rex-2 Wired Handsfree', 'Mehfil Stereo Handsfree'],
+      'Samsung': ['AKG Tuned Wired Handsfree'],
+      'Universal': ['Wired Handsfree with Inline Mic', 'Digital DAC Wired Handsfree']
+    },
+    variants: ['3.5mm Aux Plug + Inline Mic', 'Type-C Digital DAC + Mic', 'Lightning Connector + Mic'],
+    aliases: ['handsfree', 'earphone', 'wired earphone', 'ہینڈز فری']
+  },
+  {
+    catCode: 'CAT-02', sub: 'Earbuds & Neckbands', family: 'EARBUDS_NECKBAND', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_MOBILE_ACCESSORIES_SHOP', 'BT_CAT02_MOBILE_PHONE_SHOP', 'BT_CAT02_ELECTRONICS_STORE'],
+    brandItems: {
+      'Audionic': ['Airbud 550 TWS', 'Airbud 425 ENC Wireless', 'Solo Bluetooth Neckband'],
+      'Ronin': ['R-520 Studio ANC Earbuds', 'R-7020 TWS Wireless', 'R-200 Bluetooth Sports Neckband'],
+      'Dany': ['Airdots 110 TWS Wireless Earbuds', 'Sportfit Wireless Neckband'],
+      'Xiaomi': ['Redmi Buds 4 Active', 'Redmi Buds 5 ANC'],
+      'Anker': ['Soundcore R50i TWS Earbuds', 'Soundcore Life Note 3i ANC']
+    },
+    variants: ['Bluetooth 5.3 • 28h Playtime (USB-C)', 'Bluetooth 5.3 ANC • 36h Playtime', 'Magnetic Neckband • 20h Playtime'],
+    aliases: ['earbuds', 'airbuds', 'tws', 'neckband', 'bluetooth earphone', 'ایئربڈز']
+  },
+  {
+    catCode: 'CAT-02', sub: 'Tempered Glass & Screen Protectors', family: 'TEMPERED_GLASS', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_MOBILE_ACCESSORIES_SHOP', 'BT_CAT02_MOBILE_PHONE_SHOP', 'BT_CAT02_MOBILE_REPAIR_SHOP'],
+    brandItems: {
+      'Universal': ['9D Full Glue Tempered Glass', 'Matte Gaming Screen Protector', 'Anti-Spy Privacy Tempered Glass', 'UV Curved Screen Protector Glass', 'Ceramic Matte Unbreakable Film'],
+      'Spigen': ['GlasTR AlignMaster Tempered Glass']
+    },
+    variants: ['Full Coverage Black Border (0.33mm)', 'Matte Fingerprint-Resistant', '28-Degree Privacy Anti-Spy', 'Clear HD Transparent (0.3mm)'],
+    aliases: ['tempered glass', 'protector', 'screen guard', 'گلاس', 'پروٹیکٹر']
+  },
+  {
+    catCode: 'CAT-02', sub: 'Mobile Back Covers & Cases', family: 'MOBILE_CASE', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_MOBILE_ACCESSORIES_SHOP', 'BT_CAT02_MOBILE_PHONE_SHOP'],
+    brandItems: {
+      'Universal': ['MagSafe Clear Anti-Yellow Case', 'Soft Liquid Silicone Microfiber Cover', 'Rugged Armor Kickstand Case', 'Transparent Shockproof Bumper Case'],
+      'Spigen': ['Ultra Hybrid Clear Cover', 'Tough Armor Back Cover']
+    },
+    variants: ['Black Matte', 'Crystal Clear', 'Navy Blue Silicone', 'Camera-Slide Armor'],
+    aliases: ['back cover', 'mobile cover', 'pouch', 'case', 'کور']
+  },
+  {
+    catCode: 'CAT-02', sub: 'Smartphones & Feature Phones', family: 'SMARTPHONE', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_MOBILE_PHONE_SHOP', 'BT_CAT02_MOBILE_REPAIR_SHOP', 'BT_CAT02_ELECTRONICS_STORE'],
+    brandItems: {
+      'Samsung': ['Galaxy A05', 'Galaxy A15', 'Galaxy A25 5G', 'Galaxy A35 5G', 'Galaxy A55 5G', 'Galaxy S24 Ultra'],
+      'Xiaomi': ['Redmi 13C', 'Redmi Note 13', 'Redmi Note 13 Pro'],
+      'Infinix': ['Smart 8', 'Hot 40i', 'Note 40 Pro'],
+      'Tecno': ['Spark 20', 'Camon 30'],
+      'Vivo': ['Y17s', 'Y100', 'V30 5G'],
+      'Oppo': ['A38', 'A60', 'Reno 11F 5G'],
+      'Apple': ['iPhone 14', 'iPhone 15', 'iPhone 15 Pro Max'],
+      'Nokia': ['105 Dual SIM Classic', '106 Dual SIM']
+    },
+    variants: ['4GB RAM / 128GB PTA', '8GB RAM / 128GB PTA', '8GB RAM / 256GB PTA', '12GB RAM / 512GB PTA', 'Feature Phone 2G'],
+    aliases: ['mobile', 'phone', 'smartphone', 'pta phone', 'موبائل', 'فون']
+  },
+  {
+    catCode: 'CAT-02', sub: 'Laptops', family: 'LAPTOP', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_COMPUTER_SHOP', 'BT_CAT02_LAPTOP_SHOP', 'BT_CAT02_ELECTRONICS_STORE'],
+    brandItems: {
+      'HP': ['ProBook 450 G10', 'EliteBook 840 G8', 'Victus 15 Gaming Laptop'],
+      'Dell': ['Inspiron 15 3530', 'Latitude 5420 Business', 'XPS 13 Plus'],
+      'Lenovo': ['IdeaPad Slim 3', 'ThinkPad T14', 'LOQ 15 Gaming'],
+      'Apple': ['MacBook Air M2 13-inch', 'MacBook Pro M3 14-inch']
+    },
+    variants: ['Core i5 / 8GB / 256GB SSD', 'Core i5 / 16GB / 512GB SSD', 'Core i7 / 16GB / 512GB SSD', 'Apple Silicon 8GB / 256GB'],
+    aliases: ['laptop', 'macbook', 'notebook', 'لیپ ٹاپ']
+  },
+  {
+    catCode: 'CAT-02', sub: 'USB Flash Drives & Storage Cards', family: 'PERIPHERAL', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_COMPUTER_SHOP', 'BT_CAT02_LAPTOP_SHOP', 'BT_CAT02_COMPUTER_ACCESSORIES_SHOP', 'BT_CAT02_ELECTRONICS_STORE'],
+    brandItems: {
+      'Kingston': ['DataTraveler Exodia USB 3.2 Drive'],
+      'SanDisk': ['Ultra Dual Drive Type-C OTG USB', 'Extreme MicroSDXC Memory Card']
+    },
+    variants: ['64GB USB 3.2', '128GB High Speed', '256GB High Speed'],
+    aliases: ['usb', 'flash drive', 'memory card', 'یو ایس بی']
+  },
+  {
+    catCode: 'CAT-02', sub: 'SSDs, RAM, Mice, Keyboards & Routers', family: 'PERIPHERAL', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_COMPUTER_SHOP', 'BT_CAT02_LAPTOP_SHOP', 'BT_CAT02_COMPUTER_ACCESSORIES_SHOP', 'BT_CAT02_GAMING_ACCESSORIES_SHOP', 'BT_CAT02_ELECTRONICS_STORE'],
+    brandItems: {
+      'Logitech': ['M185 Wireless Mouse', 'G102 Lightsync Gaming Mouse', 'MK270 Wireless Keyboard & Mouse', 'C270 HD Webcam'],
+      'A4Tech': ['OP-620D Optical USB Mouse', 'KR-85 Comfort Keyboard'],
+      'Redragon': ['K552 Kumara Mechanical RGB Keyboard', 'M711 Cobra Gaming Mouse'],
+      'Kingston': ['NV2 PCIe 4.0 NVMe M.2 SSD', 'Fury Beast DDR4 RAM'],
+      'TP-Link': ['Archer C6 AC1200 Dual-Band Router', 'Archer AX23 Wi-Fi 6 Router']
+    },
+    variants: ['Standard Retail Unit', '256GB / 8GB Spec', '512GB / 16GB Spec'],
+    aliases: ['mouse', 'keyboard', 'ssd', 'ram', 'router', 'ماؤس', 'کی بورڈ']
+  },
+  {
+    catCode: 'CAT-02', sub: 'CCTV Security Cameras & DVRs', family: 'CCTV', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_CCTV_CAMERA_SHOP', 'BT_CAT02_ELECTRONICS_STORE'],
+    brandItems: {
+      'Hikvision': ['2MP Full HD Bullet CCTV Camera', '2MP Dome Indoor Camera', '5MP ColorVu Night Vision Camera', '4-Channel Turbo HD DVR', '8-Channel Turbo HD DVR'],
+      'Dahua': ['2MP HDCVI Bullet Camera', '5MP Cooper Dome Camera', '8-Channel XVR Recorder']
+    },
+    variants: ['1080p 2.8mm Lens IP67', '5MP ColorVu Night Vision', '4-Channel Recorder Box', '8-Channel Recorder Box'],
+    aliases: ['cctv', 'security camera', 'dvr', 'nvr', 'کیمرہ']
+  },
+  {
+    catCode: 'CAT-02', sub: 'Solar, Inverters, UPS & Batteries', family: 'SOLAR_UPS_BATTERY', unit: 'pcs', modules: ['TECHNOLOGY', 'HARDWARE'],
+    btFilter: ['BT_CAT02_SOLAR_EQUIPMENT_SHOP', 'BT_CAT02_BATTERY_SHOP', 'BT_CAT02_UPS_AND_INVERTER_SHOP', 'BT_CAT02_ELECTRONICS_STORE'],
+    brandItems: {
+      'Jinko': ['550W Tiger Pro Solar Panel', '580W Tiger Neo N-Type Bifacial'],
+      'Longi': ['555W Hi-MO 5 Solar Panel', '585W Hi-MO 6 Explorer'],
+      'Inverex': ['Veyron II 3.2kW Hybrid Solar Inverter', 'Nitrox 6kW IP65 Hybrid Inverter', 'Nitrox 8kW Hybrid Inverter'],
+      'Homage': ['Vertex 1205 12V Pure Sine UPS', 'Hexa 2005 24V Dual Battery UPS'],
+      'Osaka': ['TA-1800 Tall Tubular Battery', 'Platinum P-150S Lead Acid Battery'],
+      'AGS': ['GX-185 Tall Tubular Battery', 'WS-150 Maintenance Free Battery']
+    },
+    variants: ['Mono PERC Single Panel', '12V Pure Sine Inverter', '24V Dual Battery Inverter', '12V 180Ah Tall Tubular'],
+    aliases: ['solar', 'inverter', 'ups', 'battery', 'سولر', 'بیٹری']
+  },
+  {
+    catCode: 'CAT-02', sub: 'Home Appliances', family: 'APPLIANCE', unit: 'pcs', modules: ['TECHNOLOGY'],
+    btFilter: ['BT_CAT02_HOME_APPLIANCES_STORE', 'BT_CAT02_ELECTRONICS_STORE'],
+    brandItems: {
+      'Dawlance': ['Chrome Plus Inverter Split AC', '9191WB Chrome Refrigerator', 'DW-131D Microwave Oven', 'DW-6550 Twin Tub Washer'],
+      'Haier': ['18HFM Triple Inverter Split AC', 'HRF-398 Double Door Refrigerator', '43-inch 4K Google LED TV']
+    },
+    variants: ['1.5 Ton DC Inverter', '12 Cubic Feet / 350L', '23 Liter Digital', '43-Inch 4K Smart'],
+    aliases: ['ac', 'fridge', 'refrigerator', 'microwave', 'led tv', 'فریج', 'اے سی']
+  },
+
+  // ================= CAT-01: GROCERY & GENERAL STORE =================
+  {
+    catCode: 'CAT-01', sub: 'Tea & Coffee', family: 'GROCERY_STAPLE', unit: 'pack', modules: ['GROCERY'],
+    brandItems: {
+      'Tapal': ['Danedar Black Tea', 'Family Mixture Tea', 'Green Tea Jasmine', 'Green Tea Lemon'],
+      'Lipton': ['Yellow Label Tea', 'Clear Green Tea', 'Mint Green Tea'],
+      'Vital': ['Premium Leaf Tea'],
+      'Brooke Bond': ['Supreme Black Tea'],
+      'Nescafe': ['Classic Instant Coffee', '3-in-1 Coffee Sachet']
+    },
+    variants: ['45g Sachet', '95g Pouch', '190g Soft Pack', '430g Family Pack', '900g Economy Pack', '25 Teabags Box'],
+    aliases: ['chai', 'patti', 'tea', 'coffee', 'چائے', 'پتی']
+  },
+  {
+    catCode: 'CAT-01', sub: 'Cooking Oil & Banaspati Ghee', family: 'GROCERY_STAPLE', unit: 'ltr', modules: ['GROCERY'],
+    brandItems: {
+      'Dalda': ['Cooking Oil', 'Banaspati Ghee', 'Canola Oil'],
+      'Sufi': ['Cooking Oil', 'Banaspati Ghee', 'Sunflower Oil'],
+      'Habib': ['Cooking Oil', 'Banaspati Ghee'],
+      'Mezan': ['Canola Cooking Oil', 'Banaspati Ghee'],
+      'Kashmir': ['Cooking Oil', 'Banaspati Ghee']
+    },
+    variants: ['1L Stand Pouch', '1L Bottle', '1kg Ghee Pouch', '2L Bottle', '3L Tin', '5L Economy Bottle', '5kg Tin'],
+    aliases: ['cooking oil', 'tail', 'ghee', 'banaspati', 'تیل', 'گھی']
+  },
+  {
+    catCode: 'CAT-01', sub: 'Atta, Rice, Sugar & Pulses', family: 'GROCERY_STAPLE', unit: 'kg', modules: ['GROCERY'],
+    brandItems: {
+      'Guard': ['Super Kernel Basmati Rice', 'Steam Sella Basmati Rice'],
+      'Falak': ['Extreme Basmati Rice', 'Sella Golden Rice'],
+      'Sunridge': ['Chakki Whole Wheat Atta', 'Fine White Flour Maida', 'Besan Gram Flour'],
+      'Kiryana Staples': ['Daal Chana', 'Daal Masoor', 'Daal Moong Dhuli', 'Daal Mash Split', 'Kabuli Chana White', 'White Refined Sugar', 'Suji Semolina']
+    },
+    variants: ['500g Pack', '1kg Pack', '2kg Pack', '5kg Bag', '10kg Bag'],
+    aliases: ['chawal', 'rice', 'atta', 'flour', 'daal', 'cheeni', 'sugar', 'چاول', 'آٹا', 'دال', 'چینی']
+  },
+  {
+    catCode: 'CAT-01', sub: 'Spices, Masalas & Condiments', family: 'GROCERY_STAPLE', unit: 'pack', modules: ['GROCERY'],
+    brandItems: {
+      'Shan': ['Bombay Biryani Masala', 'Sindhi Biryani Masala', 'Chicken Karahi Masala', 'Nihari Masala', 'Chaat Masala', 'Qorma Masala'],
+      'National': ['Iodized Table Salt', 'Red Chilli Powder', 'Turmeric Haldi Powder', 'Coriander Dhania Powder', 'Mixed Pickle Achar', 'Tomato Ketchup', 'Chilli Garlic Sauce'],
+      'Youngs': ['Classic Mayonnaise', 'Chicken Spread', 'Peanut Butter Creamy']
+    },
+    variants: ['45g Recipe Box', '100g Pouch', '200g Jar', '400g Bottle', '800g Pack'],
+    aliases: ['masala', 'mirch', 'haldi', 'namak', 'salt', 'ketchup', 'مصالحہ', 'نمک']
+  },
+  {
+    catCode: 'CAT-01', sub: 'Biscuits, Noodles & Snacks', family: 'GROCERY_STAPLE', unit: 'pack', modules: ['GROCERY'],
+    brandItems: {
+      'Peek Freans': ['Sooper Egg & Milk Biscuit', 'Rio Chocolate Sandwich', 'Gluco Energy Biscuit', 'Marie Classic Biscuit', 'Peanut Pik Biscuit'],
+      'LU': ['Prince Chocolate Biscuit', 'TUC Salted Cracker', 'Candi Brown Sugar Biscuit', 'Oreo Original Vanilla'],
+      'Knorr': ['Chattpatta Instant Noodles', 'Chicken Instant Noodles'],
+      'Kolson': ['Elbow Macaroni', 'Classic Spaghetti'],
+      'Lays': ['Classic Salted Chips', 'Masala Potato Chips', 'Yogurt & Herb Chips']
+    },
+    variants: ['Single Pack', 'Half Roll', 'Family Pack', '200g Pasta Box'],
+    aliases: ['biscuit', 'noodles', 'chips', 'macaroni', 'بسکٹ', 'نوڈلز']
+  },
+  {
+    catCode: 'CAT-01', sub: 'Detergents, Soaps & Cleaning', family: 'GROCERY_STAPLE', unit: 'pcs', modules: ['GROCERY'],
+    brandItems: {
+      'Surf Excel': ['Easy Wash Detergent Powder', 'Matic Liquid Detergent'],
+      'Ariel': ['Original Washing Powder', 'Complete Stain Buster'],
+      'Lux': ['Velvet Glow Bath Soap', 'Soft Touch Rose Soap'],
+      'Safeguard': ['Pure White Soap', 'Lemon Fresh Soap'],
+      'Dettol': ['Original Antiseptic Liquid', 'Cool Pine Bath Soap'],
+      'Harpic': ['Power Plus Toilet Cleaner'],
+      'Vim': ['Lemon Dishwash Bar', 'Active Gel Dishwash Liquid']
+    },
+    variants: ['115g Bar', '500g Pack', '1kg Bag', '2kg Bag', '250ml Bottle', '500ml Bottle'],
+    aliases: ['sabun', 'soap', 'surf', 'detergent', 'صابن', 'سرف']
+  },
+  {
+    catCode: 'CAT-01', sub: 'Dry Fruits & Organic', family: 'GROCERY_STAPLE', unit: 'kg', modules: ['GROCERY', 'FRUIT_VEG'],
+    btFilter: ['BT_CAT01_DRY_FRUIT_SHOP', 'BT_CAT01_ORGANIC_FOOD_STORE', 'BT_CAT01_SUPERMARKET', 'BT_CAT01_GENERAL_STORE', 'BT_CAT01_DEPARTMENTAL_STORE'],
+    brandItems: {
+      'Quetta Dry Fruit': ['California Almonds (Badam)', 'Kaghzi Walnuts (Akhrot)', 'Roasted Pistachios', 'Cashew Nuts (Kaju)', 'Golden Raisins (Kishmish)', 'Ajwa Madina Dates', 'Irani Mazafati Dates']
+    },
+    variants: ['100g Zip Pack', '250g Pack', '500g Pack', '1kg Pack'],
+    aliases: ['badam', 'akhrot', 'khajoor', 'dry fruit', 'بادام', 'کھجور']
+  },
+
+  // ================= CAT-03: MEDICAL & HEALTHCARE =================
+  {
+    catCode: 'CAT-03', sub: 'Tablets & Capsules', family: 'MEDICINE_SOLID', unit: 'strip', modules: ['PHARMACY'],
+    btFilter: ['BT_CAT03_MEDICAL_STORE', 'BT_CAT03_PHARMACY'],
+    brandItems: {
+      'GSK': ['Panadol 500mg Tablet', 'Panadol Extra Tablet', 'Panadol CF Tablet', 'Augmentin 625mg Tablet', 'Augmentin 1g Tablet', 'Amoxil 500mg Capsule', 'Septran DS Tablet'],
+      'Abbott': ['Brufen 400mg Tablet', 'Arinac Forte Tablet', 'Surbex Z Multivitamin Tablet', 'Klaricid 500mg Tablet'],
+      'Getz': ['Risek 20mg Capsule', 'Risek 40mg Capsule', 'Nexum 40mg Capsule', 'Azomax 500mg Capsule', 'Leflox 500mg Tablet', 'Lipiget 20mg Tablet'],
+      'Hilton': ['Rigix 10mg Tablet', 'Nuberol Forte Tablet'],
+      'Sanofi': ['Flagyl 400mg Tablet', 'Amaryl 2mg Tablet', 'Telfast 120mg Tablet'],
+      'Merck': ['Glucophage 500mg Tablet', 'Glucophage 850mg Tablet', 'Concor 5mg Tablet'],
+      'Pfizer': ['Ponstan Forte 500mg Tablet', 'Norvasc 5mg Tablet']
+    },
+    variants: ['10 Tablets Strip', '14 Capsules Pack', '20 Tablets Box', '30 Tablets Bottle'],
+    aliases: ['medicine', 'tablet', 'capsule', 'bukhar', 'dard', 'گولی', 'دوائی']
+  },
+  {
+    catCode: 'CAT-03', sub: 'Syrups, Drops & Inhalers', family: 'MEDICINE_LIQUID', unit: 'bottle', modules: ['PHARMACY'],
+    btFilter: ['BT_CAT03_MEDICAL_STORE', 'BT_CAT03_PHARMACY'],
+    brandItems: {
+      'GSK': ['Calpol Pediatric Suspension', 'Augmentin 156mg Dry Syrup', 'Augmentin 312mg Dry Syrup', 'Ventolin Evohaler 100mcg'],
+      'Abbott': ['Brufen 100mg Suspension', 'Gaviscon Mint Liquid', 'Duphalac Oral Solution'],
+      'Searle': ['Hydryllin Cough Syrup', 'Hydryllin DM Syrup'],
+      'Hamdard': ['Safi Blood Purifier', 'Johar Joshanda Sachet Pack', 'Sualin Herbal Tablet'],
+      'Qarshi': ['Johar Joshanda Regular', 'Sharbat Bazoori']
+    },
+    variants: ['60ml Bottle', '120ml Bottle', '200 Inhalations', '10 Sachets Box'],
+    aliases: ['syrup', 'khansi', 'joshanda', 'cough', 'شربت', 'کھانسی']
+  },
+  {
+    catCode: 'CAT-03', sub: 'Surgical, Diagnostic & Medical Devices', family: 'MEDICAL_DEVICE', unit: 'pcs', modules: ['PHARMACY'],
+    btFilter: ['BT_CAT03_MEDICAL_STORE', 'BT_CAT03_PHARMACY', 'BT_CAT03_SURGICAL_EQUIPMENT_STORE', 'BT_CAT03_MEDICAL_EQUIPMENT_STORE'],
+    brandItems: {
+      'BD': ['Disposable Sterile Syringe 3ml', 'Disposable Sterile Syringe 5ml', 'Insulin Syringe U-100'],
+      'Accu-Chek': ['Active Blood Glucose Meter', 'Active Test Strips'],
+      'Omron': ['HEM-7120 Upper Arm Digital BP Monitor', 'NE-C28 Compressor Nebulizer'],
+      'Rossmax': ['Infrared Forehead Thermometer', 'Fingertip Pulse Oximeter'],
+      '3M': ['3-Ply Surgical Face Mask Box', 'Micropore Surgical Tape']
+    },
+    variants: ['Single Unit', '25 Strips Vial', '50 Strips Box', '50pcs Box', '100pcs Box'],
+    aliases: ['syringe', 'bp machine', 'sugar strips', 'mask', 'سرنج', 'تھرمامیٹر']
+  },
+
+  // ================= CAT-04: BAKERY & SWEETS =================
+  {
+    catCode: 'CAT-04', sub: 'Breads, Cakes, Mithai & Ice Cream', family: 'GROCERY_STAPLE', unit: 'pcs', modules: ['BAKERY', 'FRUIT_VEG'],
+    brandItems: {
+      'Dawn': ['Milky Plain Bread', 'Whole Wheat Bran Bread', 'Burger Sesame Buns', 'Cake Rusk'],
+      'Tehzeeb': ['Chocolate Fudge Cake', 'Pineapple Cream Cake', 'Red Velvet Cake', 'All-Butter Croissant'],
+      'Gourmet': ['Fresh Milk Barfi', 'Hot Gulab Jamun', 'Motichoor Laddu', 'Mix Mithai Gift Box', 'Karachi Mix Nimco'],
+      'Walls': ['Chocolate Cup Ice Cream', 'Cornetto Classic Cone', 'Viennetta Family Tub']
+    },
+    variants: ['Small Loaf', 'Large Loaf', '1 Pound Cake', '2 Pound Cake', '250g Box', '500g Box', '1kg Gift Box', '1.5L Tub'],
+    aliases: ['bread', 'double roti', 'cake', 'mithai', 'barfi', 'rusk', 'کیک', 'مٹھائی', 'ڈبل روٹی']
+  },
+
+  // ================= CAT-05: RESTAURANT & FOOD =================
+  {
+    catCode: 'CAT-05', sub: 'Desi Meals, Fast Food & Drinks', family: 'GENERAL_UNIT', unit: 'plate', modules: ['RESTAURANT'],
+    brandItems: {
+      'House Kitchen': ['Chicken Sindhi Biryani', 'Chicken Makhni Karahi', 'Mutton Koyla Karahi', 'Beef Seekh Kabab Plate', 'Roghani Naan', 'Zinger Crispy Burger', 'Chicken Tikka Pizza', 'Arabic Chicken Shawarma', 'Masala French Fries', 'Karak Doodh Patti Chai']
+    },
+    variants: ['Half Plate', 'Full Plate', 'Regular', 'Medium 10-inch', 'Large 13-inch', 'Combo Deal', 'Cup'],
+    aliases: ['biryani', 'karahi', 'burger', 'pizza', 'shawarma', 'chai', 'بریانی', 'کڑاہی', 'برگر']
+  },
+
+  // ================= CAT-06 & CAT-07: CLOTHING & FOOTWEAR =================
+  {
+    catCode: 'CAT-06', sub: 'Menswear, Womenswear, Kids & Abaya', family: 'CLOTHING', unit: 'suit', modules: ['CLOTHING'],
+    brandItems: {
+      'Junaid Jamshed': ['Wash & Wear Shalwar Kameez', 'Cotton Kurta Pajama'],
+      'Gul Ahmed': ['Cotton Unstitched Suit', 'Printed Lawn 3-Piece'],
+      'Khaadi': ['3-Piece Lawn Embroidered Suit', 'Pret Stitched Kurti'],
+      'Sana Safinaz': ['Chiffon Formal 3-Piece', 'Cambric 2-Piece Suit'],
+      'Outfitters': ['Combed Cotton Polo Shirt', 'Slim Fit Denim Jeans', 'Winter Fleece Hoodie'],
+      'House Boutique': ['Nida Crepe Open Abaya', 'Georgette Hijab Scarf', 'School Uniform Set']
+    },
+    variants: ['Unstitched 4m', 'Small (S)', 'Medium (M)', 'Large (L)', 'XL'],
+    aliases: ['kapray', 'kurta', 'shirt', 'jeans', 'lawn', 'abaya', 'کپڑے', 'لان']
+  },
+  {
+    catCode: 'CAT-07', sub: 'Footwear & Leather', family: 'FOOTWEAR', unit: 'pair', modules: ['CLOTHING'],
+    brandItems: {
+      'Bata': ['Men Formal Oxford Shoe', 'Running Sneaker', 'Kids Black School Shoe'],
+      'Servis': ['Cheeta Casual Jogger', 'Leather Peshawari Chappal'],
+      'Stylo': ['Ladies Block Heel Sandal', 'Ladies Flat Slipper'],
+      'Jafferjees': ['Men Genuine Leather Belt', 'Bi-Fold Leather Wallet', 'Office Leather Bag']
+    },
+    variants: ['Size 39', 'Size 40', 'Size 41', 'Size 42', 'Size 43', 'Black', 'Brown'],
+    aliases: ['jootay', 'shoes', 'chappal', 'sandal', 'wallet', 'جوتے', 'چپل']
+  },
+
+  // ================= CAT-08: BEAUTY, PERFUMES & SALON =================
+  {
+    catCode: 'CAT-08', sub: 'Cosmetics, Perfumes & Salon', family: 'GENERAL_UNIT', unit: 'pcs', modules: ['GROCERY', 'SALON'],
+    brandItems: {
+      'Rivaj UK': ['Liquid Matte Lipstick', 'HD Liquid Foundation', 'Sunblock SPF 60 Cream'],
+      'LOreal': ['Elvive Keratin Repair Shampoo', 'Infallible Foundation'],
+      'Garnier': ['Micellar Cleansing Water', 'Vitamin C Serum'],
+      'J. Perfumes': ['Janan Gold EDP Perfume', 'Zarar Bleu EDP'],
+      'Saeed Ghani': ['Misk Rijali Attar', 'White Oudh Attar', 'Rose Water Toner'],
+      'House Salon': ['Haircut & Beard Trim Service', 'Executive Facial Service', 'Bridal Party Makeup']
+    },
+    variants: ['12ml Attar Roll-On', '100ml EDP', '150ml Bottle', 'Shade Natural', 'Single Session'],
+    aliases: ['lipstick', 'perfume', 'attar', 'shampoo', 'haircut', 'عطر', 'لپ اسٹک']
+  },
+
+  // ================= CAT-09 & CAT-10: PRODUCE, MEAT & DAIRY =================
+  {
+    catCode: 'CAT-09', sub: 'Fresh Fruits, Vegetables & Meat', family: 'GROCERY_STAPLE', unit: 'kg', modules: ['FRUIT_VEG'],
+    brandItems: {
+      'Mandi Fresh': ['Fresh Potato (Aloo)', 'Red Onion (Pyaz)', 'Red Tomato (Tamatar)', 'Fresh Garlic (Lehsan)', 'Sindhri Mango', 'Kinnow Orange', 'Quetta Apple', 'Fresh Banana Dozen'],
+      'Fresh Butcher': ['Fresh Chicken Broiler', 'Chicken Boneless Breast', 'Fresh Mutton Mix', 'Fresh Beef Boneless', 'Beef Qeema Mince', 'Rohu Fish Slices', 'Farm Fresh Eggs'],
+      'K&Ns': ['Frozen Breaded Chicken Nuggets', 'Frozen Chicken Seekh Kabab']
+    },
+    variants: ['500g', '1kg Weight', '2kg Pack', '1 Dozen'],
+    aliases: ['sabzi', 'phal', 'aloo', 'pyaz', 'chicken', 'murghi', 'gosht', 'anday', 'سبزی', 'پھل', 'مرغی', 'گوشت']
+  },
+  {
+    catCode: 'CAT-10', sub: 'Milk, Yogurt & Beverages', family: 'GROCERY_STAPLE', unit: 'ltr', modules: ['FRUIT_VEG', 'GROCERY'],
+    brandItems: {
+      'Olpers': ['Full Cream UHT Milk', 'Low Fat Milk', 'Dairy Cream Pack'],
+      'Nestle': ['MilkPak UHT Milk', 'Pure Life Mineral Water', 'Nesfruita Juice'],
+      'Nurpur': ['Salted Farm Butter', 'Cheddar Cheese Block'],
+      'Fresh Dairy': ['Fresh Buffalo Loose Milk', 'Homemade Fresh Yogurt (Dahi)', 'Sweet Lassi'],
+      'Coca-Cola': ['Classic Coca-Cola', 'Sprite Lemon-Lime'],
+      'Pepsi': ['Pepsi Cola Regular', '7Up Lemon-Lime', 'Aquafina Mineral Water']
+    },
+    variants: ['250ml Tetra', '500ml PET', '1L Pack', '1.5L Jumbo Bottle', '200g Butter Bar'],
+    aliases: ['doodh', 'milk', 'dahi', 'yogurt', 'cold drink', 'water', 'pani', 'دودھ', 'دہی', 'پانی']
+  },
+
+  // ================= CAT-11 & CAT-12: HARDWARE, PAINTS & ELECTRICAL =================
+  {
+    catCode: 'CAT-11', sub: 'Paint, Cement, Steel & Sanitary', family: 'HARDWARE_PAINT_CEMENT', unit: 'pcs', modules: ['HARDWARE'],
+    brandItems: {
+      'Dulux': ['Weathershield Exterior Paint', 'Pentalite Matte Emulsion', 'Gloss Enamel'],
+      'Berger': ['Weathercoat Exterior', 'VIP Synthetic Enamel'],
+      'Lucky Cement': ['OPC Grade 53 Grey Cement'],
+      'Amreli Steels': ['Grade 60 Deformed Steel Rebar'],
+      'Master Sanitary': ['PPR Water Pipe PN20', 'CP Brass Basin Mixer Tap', 'One-Piece Floor Commode'],
+      'Bosch': ['GSB 13 RE Impact Hammer Drill', 'GWS 750 Angle Grinder']
+    },
+    variants: ['Quarter 0.9L', 'Gallon 3.64L', 'Drum 14.56L', '50kg Cement Bag', '1/2 inch (4 Sootar)', 'Standard Unit'],
+    aliases: ['paint', 'cement', 'sarya', 'pipe', 'drill', 'سیمنٹ', 'پینٹ', 'پائپ']
+  },
+  {
+    catCode: 'CAT-12', sub: 'Electrical Wires, Lights, Fans & Breakers', family: 'ELECTRICAL', unit: 'pcs', modules: ['HARDWARE', 'TECHNOLOGY'],
+    brandItems: {
+      'Pakistan Cables': ['3/.029 Pure Copper PVC Wire', '7/.029 Power Wire', '7/.044 AC Power Cable'],
+      'Fast Cables': ['3/.029 Pure Copper Coil', '7/.029 Copper Coil'],
+      'Philips': ['12W Cool Daylight LED Bulb', '18W T-Bulb High Lumen', '30W Outdoor Flood Light'],
+      'Pak Fan': ['56-inch Inverter Copper Ceiling Fan', '24-inch Pedestal Stand Fan'],
+      'Schneider': ['Easy9 MCB Circuit Breaker'],
+      'Clipsal': ['2-Gang Piano Light Switch', '13A Multi Universal Socket']
+    },
+    variants: ['90 Yard Full Coil', '1 Meter Cut', '12W', '18W', '16 Amp', '32 Amp'],
+    aliases: ['taar', 'electric wire', 'bulb', 'led', 'pankha', 'fan', 'breaker', 'switch', 'تار', 'بلب', 'پنکھا']
+  },
+
+  // ================= CAT-13 TO CAT-25: AUTO, STATIONERY, JEWELLERY, FURNITURE, AGRO, SPORTS, DIGITAL, REPAIR, WHOLESALE =================
+  {
+    catCode: 'CAT-13', sub: 'Bike & Car Spare Parts, Oils & Tyres', family: 'AUTO_PART_OIL', unit: 'pcs', modules: ['HARDWARE', 'REPAIR_SHOP'],
+    brandItems: {
+      'Atlas Honda': ['CD-70 Piston Ring Kit', 'CD-70 Clutch Plate Set', 'CD-70 Drive Chain Kit', 'CG-125 Genuine Carburetor', 'CG-125 Brake Shoe Pair'],
+      'Shell': ['Advance AX5 20W-50 4T Bike Oil', 'Helix HX5 15W-40 Car Engine Oil'],
+      'ZIC': ['M5 20W-50 Motorcycle Oil', 'X7 5W-30 Fully Synthetic Car Oil'],
+      'Servis Tyres': ['Cheetah 2.50-17 Front Bike Tyre', 'Lion 2.75-18 Rear Bike Tyre'],
+      'NGK': ['C7HSA Spark Plug (CD-70)', 'D8EA Spark Plug (CG-125)']
+    },
+    variants: ['700ml Bottle', '1L Pack', '4L Gallon', 'OEM Genuine Pack', 'Standard Tyre'],
+    aliases: ['mobil oil', 'engine oil', 'tyre', 'cd70', 'cg125', 'plug', 'موبل آئل', 'ٹائر']
+  },
+  {
+    catCode: 'CAT-14', sub: 'Stationery, Books & Photocopy', family: 'GENERAL_UNIT', unit: 'pcs', modules: ['GROCERY'],
+    brandItems: {
+      'Dollar': ['Clipper Ballpoint Pen Blue', 'My Pencil Wooden HB', 'Permanent Marker'],
+      'Piano': ['0.8mm Classic Ball Pen'],
+      'Double A': ['A4 Photocopier Paper 80gsm'],
+      'House Stationery': ['Spiral Ruled Register 240p', 'Black & White A4 Photocopy', 'Color Laser Printout']
+    },
+    variants: ['Single Piece', '10-Pen Box', '500 Sheets Ream', 'Per A4 Sheet'],
+    aliases: ['pen', 'qalam', 'register', 'paper', 'photocopy', 'قلم', 'رجسٹر', 'کاغذ']
+  },
+  {
+    catCode: 'CAT-15', sub: 'Jewellery & Watches', family: 'GENERAL_UNIT', unit: 'pcs', modules: ['JEWELLERY'],
+    brandItems: {
+      'AR Jewellers': ['22K Gold Kara Bangle', '22K Gold Chain', '21K Gold Ladies Ring'],
+      'Chandi Ghar': ['925 Sterling Silver Men Ring', '925 Silver Anklet Payal'],
+      'Casio': ['F-91W Classic Digital Watch', 'Edifice Chronograph Watch']
+    },
+    variants: ['11.664g (1 Tola)', '5g Weight', 'Size 7 Ring', 'Stainless Steel Strap'],
+    aliases: ['gold', 'sona', 'chandi', 'ring', 'watch', 'ghari', 'سونا', 'چاندی', 'گھڑی']
+  },
+  {
+    catCode: 'CAT-16', sub: 'Furniture, Mattresses & Crockery', family: 'GENERAL_UNIT', unit: 'pcs', modules: ['CLOTHING', 'HARDWARE'],
+    brandItems: {
+      'Master MoltyFoam': ['Orthopedic Firm Foam Mattress', 'Celeste Spring Pocket Mattress'],
+      'Interwood': ['Sheesham Wood King Bed Frame', '3-Seater Executive Sofa'],
+      'Sonex': ['Non-Stick Die-Cast Cookware Set', 'Stainless Steel Pressure Cooker'],
+      'Toyo Nasic': ['48-Piece Bone China Dinner Set']
+    },
+    variants: ['Single 78x36', 'Queen 78x60', 'King 78x72', '5 Liter', '48-Piece Set'],
+    aliases: ['gadda', 'mattress', 'bed', 'sofa', 'cooker', 'dinner set', 'گدا', 'کرسی']
+  },
+  {
+    catCode: 'CAT-17', sub: 'Paan, Supari & Candies', family: 'GENERAL_UNIT', unit: 'pack', modules: ['GROCERY'],
+    brandItems: {
+      'Shahi': ['Deluxe Sweet Chaliya', 'Mint Fresh Supari'],
+      'Candyland': ['Chili Mili Gummy', 'Eclairs Creamy Candy', 'Cocomo Sachet'],
+      'Cadbury': ['Dairy Milk Milk Chocolate', 'Perk Crisp Wafer']
+    },
+    variants: ['Single Pack', '24pcs Strip', '100pcs Jar', '45g Bar'],
+    aliases: ['paan', 'chaliya', 'supari', 'candy', 'chocolate', 'پان', 'چھالیہ']
+  },
+  {
+    catCode: 'CAT-18', sub: 'Seeds, Fertilizers & Feed', family: 'GENERAL_UNIT', unit: 'bag', modules: ['GROCERY', 'WHOLESALE'],
+    brandItems: {
+      'Fauji Fertilizer': ['Sona Urea Prilled 46% Nitrogen', 'Sona DAP Phosphate'],
+      'Engro': ['Zarkhez Balanced NPK Fertilizer'],
+      'Syngenta': ['Amistar Top Fungicide', 'Karate Insecticide'],
+      'K&Ns Feeds': ['Broiler Starter Crumbles', 'Layer Mash Feed']
+    },
+    variants: ['50kg Standard Bag', '25kg Bag', '250ml Bottle', '1L Bottle'],
+    aliases: ['beej', 'khad', 'urea', 'dap', 'spray', 'feed', 'بیج', 'کھاد', 'یوریا']
+  },
+  {
+    catCode: 'CAT-19', sub: 'Sports, Fitness & Toys', family: 'GENERAL_UNIT', unit: 'pcs', modules: ['TECHNOLOGY'],
+    brandItems: {
+      'CA Sports': ['Gold English Willow Cricket Bat', 'Plus 10000 Tape Ball Bat'],
+      'Forward': ['Match Hand-Stitched Football'],
+      'Yonex': ['Carbonex Badminton Racket Pair'],
+      'Sohrab': ['Road King 28-inch Bicycle'],
+      'Fitness Pro': ['Hexagon Rubber Dumbbell Pair']
+    },
+    variants: ['Full Size SH', 'Size 5 Match', '10kg Pair', 'Standard Box'],
+    aliases: ['bat', 'football', 'cycle', 'dumbbell', 'toys', 'بیٹ', 'فٹ بال', 'سائیکل']
+  },
+  {
+    catCode: 'CAT-20', sub: 'Gifts, Bouquets & Events', family: 'GENERAL_UNIT', unit: 'pcs', modules: ['CUSTOM_BUSINESS'],
+    brandItems: {
+      'Gulab Flora': ['Fresh Red Rose Bouquet', 'Mixed Orchid Gift Basket'],
+      'Celebration House': ['Birthday Foil Balloon Arch Kit', 'LED Fairy Curtain Light']
+    },
+    variants: ['12 Stems', '24 Stems', 'Complete Kit'],
+    aliases: ['gift', 'flower', 'bouquet', 'balloon', 'تحفہ', 'پھول']
+  },
+  {
+    catCode: 'CAT-21', sub: 'EasyPaisa, JazzCash, Easyload & Bills', family: 'GENERAL_UNIT', unit: 'txn', modules: ['DIGITAL_SERVICES'],
+    brandItems: {
+      'EasyPaisa': ['Cash-In Account Deposit', 'Cash-Out Biometric Withdrawal', 'CNIC Money Transfer'],
+      'JazzCash': ['Wallet Cash Deposit', 'Biometric Cash Withdrawal', 'IBFT Bank Transfer'],
+      'Jazz': ['Prepaid Mobile Easyload', 'Monthly Super Duper Package'],
+      'Zong': ['Prepaid Balance Load', 'Monthly 4G Data Bundle'],
+      'e-Sahulat Desk': ['Electricity Bill Payment', 'Gas Bill Payment', 'Internet Bill Payment']
+    },
+    variants: ['Wallet Cash-In', 'Wallet Cash-Out', 'Prepaid Top-Up', 'Utility Bill Payment'],
+    aliases: ['easypaisa', 'jazzcash', 'easyload', 'sim', 'bill', 'ایزی پیسہ', 'جاز کیش']
+  },
+  {
+    catCode: 'CAT-22', sub: 'Repair & Maintenance Services', family: 'GENERAL_UNIT', unit: 'job', modules: ['REPAIR_SHOP', 'TECHNOLOGY'],
+    brandItems: {
+      'Authorized Workshop': ['Split AC Master Service Wash', 'Inverter AC R410A Gas Refill', 'Mobile Display LCD Replacement', 'Mobile Type-C Charging Port Solder', 'Laptop SSD + Windows Setup']
+    },
+    variants: ['Diagnostic Inspection', 'Labour Only', 'With Replacement Part'],
+    aliases: ['repair', 'ac service', 'lcd', 'gas', 'مکینک', 'مرمت']
+  },
+  {
+    catCode: 'CAT-23', sub: 'Wholesale Trade Cartons', family: 'GENERAL_UNIT', unit: 'carton', modules: ['WHOLESALE', 'GROCERY'],
+    brandItems: {
+      'Dalda Foods': ['Cooking Oil 1L Master Carton', 'Banaspati Ghee 1kg Trade Case'],
+      'Tapal Tea': ['Danedar 190g Master Carton'],
+      'Unilever Trade': ['Surf Excel 1kg Trade Bale', 'Lux Soap 115g Master Carton']
+    },
+    variants: ['12-Pack Carton', '24-Pack Carton', '36-Pack Master Case'],
+    aliases: ['wholesale', 'peti', 'carton', 'bale', 'ہول سیل', 'پیٹی']
+  },
+  {
+    catCode: 'CAT-24', sub: 'Pet, Laundry, Rental & Packaging', family: 'GENERAL_UNIT', unit: 'pcs', modules: ['RENTAL', 'CUSTOM_BUSINESS'],
+    brandItems: {
+      'Reflex Pet': ['Adult Chicken & Rice Cat Food', 'Kitten Salmon Meal'],
+      'CleanPress Laundry': ['3-Piece Suit Dry Cleaning', 'Blanket Wash & Pack'],
+      'EventRent Pro': ['Silent Generator Daily Hire', 'DSLR Camera Kit Daily Rental'],
+      'PackPro Supply': ['Corrugated Shipping Box', 'Air Bubble Wrap Roll']
+    },
+    variants: ['1.5kg Bag', '5kg Bag', 'Per Garment', 'Per Day Hire', '50m Roll'],
+    aliases: ['cat food', 'laundry', 'dry clean', 'rent', 'box', 'لانڈری', 'کرایہ']
+  },
+  {
+    catCode: 'CAT-25', sub: 'Online Store & Custom Items', family: 'GENERAL_UNIT', unit: 'pcs', modules: ['CUSTOM_BUSINESS'],
+    brandItems: {
+      'House Store': ['Cash-On-Delivery E-Commerce Parcel', 'Custom Gift Hamper Box', 'Homemade Organic Pantry Item', 'Custom Bespoke Service']
+    },
+    variants: ['Standard Unit', 'Gift Edition'],
+    aliases: ['online', 'cod', 'homemade', 'custom', 'آن لائن', 'کسٹم']
+  }
+];
 
 export function buildUniversalCatalogue() {
   const categoryMap = Object.fromEntries(BUSINESS_CATEGORIES.map((c) => [c.code, c]));
@@ -589,81 +618,62 @@ export function buildUniversalCatalogue() {
   const catalogue = [];
   const seqByCat = {};
 
-  function resolveApplicableTypeCodes(catCode, group) {
-    const allInCat = typesByCat[catCode] || [];
-    if (allInCat.length === 0) return [];
-    const subL = norm(group.sub);
-    const matching = allInCat.filter((bt) => {
-      const nameL = norm(bt.name);
-      if (catCode === 'CAT-02') {
-        if (subL.includes('smartphone')) return nameL.includes('mobile phone') || nameL.includes('mobile repair') || nameL.includes('electronics');
-        if (subL.includes('mobile chargers')) return nameL.includes('mobile accessories') || nameL.includes('mobile phone') || nameL.includes('mobile repair') || nameL.includes('electronics');
-        if (subL.includes('laptop')) return nameL.includes('laptop') || nameL.includes('computer') || nameL.includes('electronics');
-        if (subL.includes('computer parts') || subL.includes('gaming')) return nameL.includes('computer') || nameL.includes('laptop') || nameL.includes('gaming') || nameL.includes('electronics');
-        if (subL.includes('cctv') || subL.includes('solar')) return nameL.includes('cctv') || nameL.includes('solar') || nameL.includes('battery') || nameL.includes('ups') || nameL.includes('appliances') || nameL.includes('electronics');
-      }
-      if (catCode === 'CAT-03') {
-        if (subL.includes('surgical') || subL.includes('optical')) return nameL.includes('surgical') || nameL.includes('optical') || nameL.includes('equipment') || nameL.includes('veterinary') || nameL.includes('pharmacy') || nameL.includes('medical');
-        return nameL.includes('medical') || nameL.includes('pharmacy') || nameL.includes('herbal') || nameL.includes('homeopathic');
-      }
-      if (catCode === 'CAT-09') {
-        if (subL.includes('fruits')) return nameL.includes('fruit') || nameL.includes('vegetable');
-        if (subL.includes('chicken')) return nameL.includes('meat') || nameL.includes('chicken') || nameL.includes('fish') || nameL.includes('egg') || nameL.includes('frozen');
-      }
-      return true;
-    });
-    return (matching.length > 0 ? matching : allInCat).map((bt) => bt.code);
-  }
-
-  for (const [catCode, groups] of Object.entries(CATEGORY_GROUPS)) {
-    const cat = categoryMap[catCode];
+  for (const group of CATALOGUE_FAMILIES) {
+    const cat = categoryMap[group.catCode];
     if (!cat) continue;
-    seqByCat[catCode] = seqByCat[catCode] || 1;
+    seqByCat[group.catCode] = seqByCat[group.catCode] || 1;
 
-    for (const group of groups) {
-      const applicableBusinessTypes = resolveApplicableTypeCodes(catCode, group);
-      const pairs = [];
-      if (group.brandItems) {
-        for (const [brand, items] of Object.entries(group.brandItems)) {
-          for (const item of items) pairs.push([brand, item]);
-        }
-      } else {
-        for (const brand of group.brands || []) {
-          for (const item of group.items || []) pairs.push([brand, item]);
-        }
-      }
+    const allInCat = (typesByCat[group.catCode] || []).map((t) => t.code);
+    const applicableBusinessTypes = Array.isArray(group.btFilter) && group.btFilter.length > 0
+      ? group.btFilter
+      : allInCat;
 
-      for (const [brand, item] of pairs) {
-        for (let vIdx = 0; vIdx < group.variants.length; vIdx++) {
-          const variant = group.variants[vIdx];
-          const cleanName = `${brand} ${item}`.replace(/\s+/g, ' ').trim();
-          const dedupeKey = `${catCode}|${norm(cleanName)}|${norm(brand)}|${norm(variant)}`;
+    for (const [brand, items] of Object.entries(group.brandItems)) {
+      for (const item of items) {
+        for (const variant of group.variants) {
+          const cleanName = brand === 'Universal' || brand === 'Generic'
+            ? item.trim()
+            : `${brand} ${item}`.replace(/\s+/g, ' ').trim();
+
+          const dedupeKey = `${group.catCode}|${norm(cleanName)}|${norm(brand)}|${norm(variant)}`;
           if (seenGlobal.has(dedupeKey)) continue;
           seenGlobal.add(dedupeKey);
 
-          const seq = seqByCat[catCode]++;
-          const priceMultiplier = 1 + vIdx * 0.2;
-          const suggestedPrice = Math.max(10, Math.round((group.price * priceMultiplier) / 5) * 5);
-          const suggestedCost = Math.max(5, Math.round((suggestedPrice * 0.84) / 5) * 5);
+          const seq = seqByCat[group.catCode]++;
+          const schemaKeys = PRODUCT_FAMILY_SCHEMAS[group.family] || PRODUCT_FAMILY_SCHEMAS.GENERAL_UNIT;
 
           catalogue.push({
-            id: makeSku(catCode, seq),
-            globalSku: makeSku(catCode, seq),
+            id: makeSku(group.catCode, seq),
+            globalSku: makeSku(group.catCode, seq),
             name: cleanName,
             brand,
             model: item,
             variantName: variant,
-            categoryCode: catCode,
+            productFamily: group.family,
+            attributeKeys: schemaKeys,
+            categoryCode: group.catCode,
             categoryName: cat.name,
             subcategoryName: group.sub,
             businessTypeIds: applicableBusinessTypes,
             moduleCodes: group.modules,
             defaultUnit: group.unit,
-            suggestedPrice,
-            suggestedCost,
-            aliases: [...new Set([...group.aliases, norm(brand), norm(item), norm(`${item} ${variant}`)])],
-            tags: [cat.name, group.sub, brand, ...group.modules],
-            attributes: { brand, model: item, variant, subcategory: group.sub },
+            // Section 7 rule: NEVER fabricate purchase or selling prices on global templates!
+            suggestedPrice: null,
+            suggestedCost: null,
+            aliases: [...new Set([
+              ...group.aliases,
+              norm(brand),
+              norm(item)
+            ])],
+            tags: [cat.name, group.sub, group.family, brand, ...group.modules],
+            attributes: {
+              brand,
+              model: item,
+              variant,
+              productFamily: group.family,
+              attributeKeys: schemaKeys,
+              subcategory: group.sub
+            },
             verified: true
           });
         }

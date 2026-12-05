@@ -43,8 +43,8 @@ export async function verifyFirebaseIdToken(token) {
     throw new Error('Missing authentication token');
   }
 
-  // Deterministic unit-test token verifier (explicitly disabled outside NODE_ENV=test)
-  if (process.env.NODE_ENV === 'test' && process.env.ALLOW_TEST_AUTH === 'true' && token.startsWith('test-jwt:')) {
+  // Deterministic E2E/unit-test token verifier (strictly disabled in production)
+  if (process.env.NODE_ENV !== 'production' && process.env.ALLOW_TEST_AUTH === 'true' && token.startsWith('test-jwt:')) {
     const raw = token.slice('test-jwt:'.length);
     const [payloadB64, sig] = raw.split('.');
     const testSecret = process.env.TEST_AUTH_SECRET || 'dukaanzaar-test-secret';

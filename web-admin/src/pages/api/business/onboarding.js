@@ -2,14 +2,44 @@ import { prisma, withTenantContext, handleApiError } from '../../../lib/prisma.j
 import { requireApiAuth } from '../../../lib/auth.js';
 import { getBusinessTypeById } from '../../../data/businessTaxonomy.js';
 
+const LEGACY_MODE_TO_DEFAULT_TYPE = {
+  TECH: 'BT_CAT02_MOBILE_ACCESSORIES_SHOP',
+  GENERAL: 'BT_CAT01_GENERAL_STORE',
+  MEDICAL: 'BT_CAT03_MEDICAL_STORE',
+  GARMENTS: 'BT_CAT06_GARMENTS_SHOP',
+  BAKERY: 'BT_CAT04_BAKERY',
+  RESTAURANT: 'BT_CAT05_RESTAURANT'
+};
+
 // Configures or switches a shop's Business Category, Business Type, Modules, Language, Currency & Printer
-// Safety guarantee: NEVER deletes or wipes existing Products, Variants, Sales, Customers, or UdhaarLedgers.
+// Preserves 100% of existing Products, Variants, Sales, Customers, and UdhaarLedgers.
 export default async function handler(req, res) {
   if (req.method === 'GET') {
     const authCtx = await requireApiAuth(req, res, {
       allowedRoles: ['OWNER', 'MANAGER', 'CASHIER', 'SUPER_ADMIN']
     });
     if (!authCtx) return;
+
+    if (!authCtx.tenantId && authCtx.role === 'SUPER_ADMIN') {
+      try {
+        const shops = await prisma.tenant.findMany({
+          where: { id: { not: 'SUPPLIER-POOL' } },
+          select: { id: true, name: true, mode: true, businessCategoryId: true, businessTypeId: true, enabledModules: true },
+          orderBy: { createdAt: 'desc' },
+          take: 50
+        });
+        return res.status(200).json({
+          tenant: null,
+          businessType: null,
+          requiresShopSelection: true,
+          requiresBusinessSetup: true,
+          availableTenants: shops
+        });
+      } catch (e) {
+        return handleApiError(res, e, 'Failed to list shops for super admin');
+      }
+    }
+
     if (!authCtx.tenantId) return res.status(400).json({ error: 'Missing tenantId' });
 
     try {
@@ -18,9 +48,14 @@ export default async function handler(req, res) {
       );
       if (!tenant) return res.status(404).json({ error: 'Shop not found' });
 
-      const activeType = tenant.businessTypeId
-        ? (await prisma.businessType.findUnique({ where: { id: tenant.businessTypeId } })) || getBusinessTypeById(tenant.businessTypeId)
+      const inferredTypeId = tenant.businessTypeId || LEGACY_MODE_TO_DEFAULT_TYPE[String(tenant.mode || '').toUpperCase()] || null;
+      const activeType = inferredTypeId
+        ? (await prisma.businessType.findUnique({ where: { id: inferredTypeId } })) || getBusinessTypeById(inferredTypeId)
         : null;
+
+      const resolvedModules = Array.isArray(tenant.enabledModules) && tenant.enabledModules.length > 0
+        ? tenant.enabledModules
+        : (activeType?.enabledModules || []);
 
       return res.status(200).json({
         tenant: {
@@ -28,20 +63,21 @@ export default async function handler(req, res) {
           name: tenant.name,
           whatsapp: tenant.whatsapp,
           city: tenant.city,
-          businessCategoryId: tenant.businessCategoryId,
-          businessTypeId: tenant.businessTypeId,
+          businessCategoryId: tenant.businessCategoryId || activeType?.categoryId || null,
+          businessTypeId: tenant.businessTypeId || activeType?.id || null,
           mode: tenant.mode,
-          enabledModules: Array.isArray(tenant.enabledModules) ? tenant.enabledModules : [],
-          currency: tenant.currency,
-          language: tenant.language,
-          theme: tenant.theme,
-          uiScale: tenant.uiScale,
+          enabledModules: resolvedModules,
+          currency: tenant.currency || 'PKR',
+          language: tenant.language || 'en',
+          theme: tenant.theme || 'blue',
+          uiScale: tenant.uiScale || 100,
           receiptHeader: tenant.receiptHeader,
           receiptFooter: tenant.receiptFooter,
-          printerPaperWidth: tenant.printerPaperWidth,
-          onboardingCompleted: tenant.onboardingCompleted
+          printerPaperWidth: tenant.printerPaperWidth || 80,
+          onboardingCompleted: Boolean(tenant.onboardingCompleted || tenant.businessTypeId)
         },
-        businessType: activeType
+        businessType: activeType,
+        requiresBusinessSetup: !tenant.businessTypeId && resolvedModules.length === 0
       });
     } catch (e) {
       return handleApiError(res, e, 'Failed to read shop configuration');
@@ -53,7 +89,7 @@ export default async function handler(req, res) {
       allowedRoles: ['OWNER', 'MANAGER', 'SUPER_ADMIN']
     });
     if (!authCtx) return;
-    if (!authCtx.tenantId) return res.status(400).json({ error: 'Missing tenantId' });
+    if (!authCtx.tenantId) return res.status(400).json({ error: 'Select a valid Shop Tenant first to save configuration.' });
 
     const {
       shopName,

@@ -22,10 +22,10 @@ export default function BackofficeAiSettingsPanel({
   const [aiResponse, setAiResponse] = useState(null);
   const [photoHints, setPhotoHints] = useState('');
 
-  // Onboarding / Settings state
+  // Onboarding / Settings state (explicitly tracks shop's persisted selection without spoofing defaults)
   const [selCatId, setSelCatId] = useState(shop?.businessCategoryId || 'CAT-01');
-  const [selTypeId, setSelTypeId] = useState(shop?.businessTypeId || 'BT_CAT01_GENERAL_STORE');
-  const [selModules, setSelModules] = useState(shop?.enabledModules || ['GROCERY']);
+  const [selTypeId, setSelTypeId] = useState(shop?.businessTypeId || '');
+  const [selModules, setSelModules] = useState(Array.isArray(shop?.enabledModules) ? shop.enabledModules : []);
   const [offlineMeta, setOfflineMeta] = useState(null);
   const [downloadingOffline, setDownloadingOffline] = useState(false);
 
@@ -35,6 +35,7 @@ export default function BackofficeAiSettingsPanel({
   useEffect(() => {
     if (shop?.businessCategoryId) setSelCatId(shop.businessCategoryId);
     if (shop?.businessTypeId) setSelTypeId(shop.businessTypeId);
+    else if (shop && !shop.businessTypeId) setSelTypeId('');
     if (Array.isArray(shop?.enabledModules)) setSelModules(shop.enabledModules);
   }, [shop]);
 
@@ -68,7 +69,7 @@ export default function BackofficeAiSettingsPanel({
           ))}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+        <div className="dz-two-col-form">
           <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 16 }}>
             <h3 style={{ marginTop: 0 }}>Top Selling Items</h3>
             {(r.topSelling || []).map((t) => (
@@ -121,7 +122,7 @@ export default function BackofficeAiSettingsPanel({
     };
 
     return (
-      <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 16 }}>
+      <div className="dz-two-col-form">
         <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 18 }}>
           <h2 style={{ marginTop: 0 }}>AI Business Assistant (English + Roman Urdu)</h2>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -174,7 +175,8 @@ export default function BackofficeAiSettingsPanel({
                   <div style={{ fontSize: 12, color: theme.muted, marginBottom: 4 }}>Matched Candidates:</div>
                   {aiResponse.candidates.map((c, idx) => (
                     <div key={idx} style={{ padding: 7, borderBottom: `1px solid ${theme.border}`, fontSize: 12, display: 'flex', justifyContent: 'space-between' }}>
-                      <span>{c.name} {c.variantName || ''}</span><strong>PKR {c.suggestedPrice}</strong>
+                      <span>{c.name} {c.variantName || ''}</span>
+                      <strong>{c.source === 'MERCHANT' && c.suggestedPrice !== null ? `PKR ${c.suggestedPrice}` : 'Enter Price'}</strong>
                     </div>
                   ))}
                 </div>
@@ -217,7 +219,7 @@ export default function BackofficeAiSettingsPanel({
     };
 
     return (
-      <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 16 }}>
+      <div className="dz-two-col-form">
         <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 18 }}>
           <h2 style={{ marginTop: 0 }}>Universal Business Configuration (25 Categories × 175 Types)</h2>
           <p style={{ fontSize: 13, color: theme.muted }}>Changing your shop category or enabling extra modules NEVER deletes products, sales, or Hisaab records.</p>
@@ -322,7 +324,7 @@ export default function BackofficeAiSettingsPanel({
   };
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: 16 }}>
+    <div className="dz-two-col-form">
       <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 16 }}>
         <h3 style={{ marginTop: 0 }}>Quick {activeTab.toUpperCase()} Action</h3>
         {(activeTab === 'customers' || activeTab === 'udhaar') && (

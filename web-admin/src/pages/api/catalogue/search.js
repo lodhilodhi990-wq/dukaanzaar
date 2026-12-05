@@ -64,7 +64,15 @@ export default async function handler(req, res) {
       verified: true
     }));
 
-    const effectiveBt = overrideBusinessTypeId || tenant?.businessTypeId || null;
+    const LEGACY_MAP = {
+      TECH: 'BT_CAT02_MOBILE_ACCESSORIES_SHOP',
+      GENERAL: 'BT_CAT01_GENERAL_STORE',
+      MEDICAL: 'BT_CAT03_MEDICAL_STORE',
+      GARMENTS: 'BT_CAT06_GARMENTS_SHOP',
+      BAKERY: 'BT_CAT04_BAKERY',
+      RESTAURANT: 'BT_CAT05_RESTAURANT'
+    };
+    const effectiveBt = overrideBusinessTypeId || tenant?.businessTypeId || LEGACY_MAP[String(tenant?.mode || '').toUpperCase()] || null;
     const effectiveModules = overrideModules || (Array.isArray(tenant?.enabledModules) ? tenant.enabledModules : []);
 
     const result = searchSmartAutocomplete({

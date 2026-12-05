@@ -6,6 +6,7 @@ import PosTerminalPanel from './PosTerminalPanel';
 import InventoryLabelsPanel from './InventoryLabelsPanel';
 import BackofficeAiSettingsPanel from './BackofficeAiSettingsPanel';
 import { POS_THEMES, POS_STRINGS } from '../../lib/offline/posI18n';
+import { getBusinessTypeById } from '../../data/businessTaxonomy';
 import {
   cacheShopProductsOffline,
   getOfflineShopProducts,
@@ -19,11 +20,13 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
   const router = useRouter();
   const [themeKey, setThemeKey] = useState('blue');
   const [langKey, setLangKey] = useState('en');
-  const [uiScale, setUiScale] = useState(100);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [outboxCount, setOutboxCount] = useState(0);
   const [shop, setShop] = useState(null);
+  const [availableTenants, setAvailableTenants] = useState([]);
+  const [selectedTenantOverride, setSelectedTenantOverride] = useState('');
+  const [requiresBusinessSetup, setRequiresBusinessSetup] = useState(false);
   const [products, setProducts] = useState([]);
   const [overview, setOverview] = useState(null);
   const [heldBills, setHeldBills] = useState([{ id: 'BILL-1', label: 'Bill #1', items: [], discount: 0, tenderMethod: 'CASH', customerId: '', note: '' }]);
@@ -42,13 +45,41 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
     setTimeout(() => setToast(null), 4000);
   }, []);
 
+  // Load persisted sidebar preference OR auto-compact below 1180px desktop width
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const saved = window.localStorage.getItem('dz_sidebar_collapsed');
+    if (saved !== null) {
+      setSidebarCollapsed(saved === 'true');
+    } else if (window.innerWidth <= 1180) {
+      setSidebarCollapsed(true);
+    }
+    const savedTenant = window.sessionStorage.getItem('dz_admin_tenant_override') || '';
+    if (savedTenant) setSelectedTenantOverride(savedTenant);
+  }, []);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') window.localStorage.setItem('dz_sidebar_collapsed', String(next));
+      return next;
+    });
+  };
+
   const apiFetch = useCallback(async (url, opts = {}) => {
-    const token = await user.getIdToken();
+    let token = '';
+    if (typeof user?.getIdToken === 'function') {
+      token = await user.getIdToken();
+    } else if (typeof window !== 'undefined' && window.__DZ_TEST_TOKEN__) {
+      token = window.__DZ_TEST_TOKEN__;
+    }
+    const tenantHdr = selectedTenantOverride || (typeof window !== 'undefined' ? window.sessionStorage.getItem('dz_admin_tenant_override') : '') || '';
     const res = await fetch(url, {
       method: opts.method || 'GET',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
+        ...(tenantHdr ? { 'x-tenant-id': tenantHdr } : {}),
         ...(opts.headers || {})
       },
       body: opts.body ? JSON.stringify(opts.body) : undefined
@@ -61,25 +92,30 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
       throw err;
     }
     return data;
-  }, [user]);
+  }, [user, selectedTenantOverride]);
 
   const reloadAll = useCallback(async () => {
     try {
-      const [onb, prodRes, ov] = await Promise.all([
-        apiFetch('/api/business/onboarding'),
-        apiFetch('/api/products'),
-        apiFetch('/api/merchant/overview').catch(() => null)
-      ]);
+      const onb = await apiFetch('/api/business/onboarding');
+      if (onb?.availableTenants) setAvailableTenants(onb.availableTenants);
+      setRequiresBusinessSetup(Boolean(onb?.requiresBusinessSetup));
+
       if (onb?.tenant) {
         setShop(onb.tenant);
         if (onb.tenant.theme && POS_THEMES[onb.tenant.theme]) setThemeKey(onb.tenant.theme);
         if (onb.tenant.language && POS_STRINGS[onb.tenant.language]) setLangKey(onb.tenant.language);
-        if (onb.tenant.uiScale) setUiScale(onb.tenant.uiScale);
+
+        const [prodRes, ov] = await Promise.all([
+          apiFetch('/api/products').catch(() => ({ products: [] })),
+          apiFetch('/api/merchant/overview').catch(() => null)
+        ]);
+        const prodList = prodRes?.products || [];
+        setProducts(prodList);
+        await cacheShopProductsOffline(prodList);
+        if (ov) setOverview(ov);
+      } else {
+        setShop(null);
       }
-      const prodList = prodRes?.products || [];
-      setProducts(prodList);
-      await cacheShopProductsOffline(prodList);
-      if (ov) setOverview(ov);
     } catch {
       const cached = await getOfflineShopProducts();
       if (cached.length > 0) setProducts(cached);
@@ -117,12 +153,10 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
     };
   }, [reloadAll, apiFetch, notify]);
 
-  // Persist multiple held bills locally so reloads never lose counter work
   useEffect(() => {
     saveHeldBillsOffline(heldBills).catch(() => {});
   }, [heldBills]);
 
-  // Desktop POS Keyboard Shortcuts
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === 'F2') {
@@ -172,70 +206,118 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
     { id: 'settings', href: '/pos/settings', icon: '⚙️', label: strings.settings }
   ];
 
+  const activeBt = getBusinessTypeById(shop?.businessTypeId);
+  const businessLabel = activeBt?.name || (shop?.mode && shop.mode !== 'CUSTOM' ? `${shop.mode} Shop` : 'Business Setup Required');
+
   return (
-    <div dir={strings.dir} style={{ fontFamily: 'system-ui, -apple-system, sans-serif', background: theme.bg, color: theme.text, minHeight: '100vh', display: 'flex', fontSize: `${uiScale}%` }}>
-      {/* Collapsible Sidebar */}
-      <aside style={{ width: sidebarCollapsed ? 64 : 216, background: theme.sidebarBg, color: '#F8FAFC', display: 'flex', flexDirection: 'column', transition: 'width 0.15s ease', flexShrink: 0 }}>
-        <div style={{ padding: '14px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
-          {!sidebarCollapsed && <strong style={{ fontSize: 16 }}>DukaanZaar POS</strong>}
-          <button onClick={() => setSidebarCollapsed((v) => !v)} style={{ background: 'rgba(255,255,255,0.12)', border: 'none', color: '#fff', borderRadius: 6, padding: '4px 8px', cursor: 'pointer' }}>
+    <div dir={strings.dir} className="dz-app-shell" style={{ background: theme.bg, color: theme.text }}>
+      {/* Region A: Compact Collapsible Desktop Sidebar */}
+      <aside
+        data-testid="pos-sidebar"
+        className={`dz-sidebar ${sidebarCollapsed ? 'is-collapsed' : ''}`}
+        style={{ background: theme.sidebarBg, color: '#F8FAFC' }}
+      >
+        <div style={{ padding: '12px 10px', display: 'flex', justifyContent: sidebarCollapsed ? 'center' : 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+          {!sidebarCollapsed && <strong style={{ fontSize: 15, whiteSpace: 'nowrap' }}>DukaanZaar</strong>}
+          <button
+            type="button"
+            data-testid="sidebar-toggle-btn"
+            onClick={toggleSidebar}
+            title={sidebarCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+            style={{ background: 'rgba(255,255,255,0.14)', border: 'none', color: '#fff', borderRadius: 6, padding: '4px 8px', cursor: 'pointer', fontSize: 13 }}
+          >
             {sidebarCollapsed ? '→' : '←'}
           </button>
         </div>
 
-        <nav style={{ flex: 1, overflowY: 'auto', padding: '8px 6px' }}>
+        <nav className="dz-sidebar-nav">
           {navItems.map((it) => {
             const active = it.id === activeTab;
             return (
               <Link
                 key={it.id}
                 href={it.href}
+                title={it.label}
+                className="dz-nav-link"
                 style={{
-                  display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px', marginBottom: 3, borderRadius: 8, textDecoration: 'none',
-                  background: active ? '#2563EB' : 'transparent', color: active ? '#FFFFFF' : '#CBD5E1', fontWeight: active ? 700 : 500, fontSize: 13
+                  background: active ? '#2563EB' : 'transparent',
+                  color: active ? '#FFFFFF' : '#CBD5E1',
+                  fontWeight: active ? 700 : 500
                 }}
               >
-                <span>{it.icon}</span>
-                {!sidebarCollapsed && <span>{it.label}</span>}
+                <span style={{ fontSize: 15, flexShrink: 0 }}>{it.icon}</span>
+                {!sidebarCollapsed && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.label}</span>}
               </Link>
             );
           })}
         </nav>
 
-        {!sidebarCollapsed && (
-          <div style={{ padding: 10, borderTop: '1px solid rgba(255,255,255,0.1)', fontSize: 12 }}>
-            <Link href="/merchant" style={{ color: '#93C5FD', display: 'block', marginBottom: 8, textDecoration: 'none' }}>↗ Classic Merchant ERP</Link>
-            <button onClick={signOutUser} style={{ width: '100%', padding: 8, borderRadius: 6, border: 'none', background: '#DC2626', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Sign Out</button>
-          </div>
-        )}
+        <div style={{ padding: 8, borderTop: '1px solid rgba(255,255,255,0.1)', fontSize: 12 }}>
+          {!sidebarCollapsed && (
+            <Link href="/merchant" style={{ color: '#93C5FD', display: 'block', marginBottom: 6, textDecoration: 'none', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              ↗ Classic ERP
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={signOutUser}
+            title="Sign Out"
+            style={{ width: '100%', padding: sidebarCollapsed ? '8px 4px' : '8px', borderRadius: 6, border: 'none', background: '#DC2626', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 12 }}
+          >
+            {sidebarCollapsed ? '⏻' : 'Sign Out'}
+          </button>
+        </div>
       </aside>
 
       {/* Main Content */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-        <header style={{ background: theme.surface, borderBottom: `1px solid ${theme.border}`, padding: '10px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          <div>
-            <strong style={{ fontSize: 16 }}>{shop?.name || 'DukaanZaar Desktop POS'}</strong>
-            <span style={{ marginLeft: 10, fontSize: 12, color: theme.muted }}>{shop?.businessTypeId || 'Universal Mode'} • {user.email}</span>
+      <div className="dz-main-column">
+        <header className="dz-topbar" style={{ background: theme.surface, borderBottom: `1px solid ${theme.border}` }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 10px', minWidth: 0 }}>
+            <strong style={{ fontSize: 15 }}>{shop?.name || 'DukaanZaar Desktop POS'}</strong>
+            <span data-testid="active-business-badge" style={{ fontSize: 12, padding: '3px 9px', borderRadius: 99, background: theme.surfaceAlt, color: theme.text, fontWeight: 700 }}>
+              {businessLabel}
+            </span>
+            {availableTenants.length > 0 && (
+              <select
+                value={selectedTenantOverride}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSelectedTenantOverride(val);
+                  if (typeof window !== 'undefined') window.sessionStorage.setItem('dz_admin_tenant_override', val);
+                }}
+                style={{ padding: '4px 8px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, fontSize: 12 }}
+              >
+                <option value="">-- Select Shop Workspace --</option>
+                {availableTenants.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ padding: '4px 10px', borderRadius: 99, fontSize: 12, fontWeight: 700, background: isOnline ? '#DCFCE7' : '#FEE2E2', color: isOnline ? '#166534' : '#991B1B' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ padding: '4px 10px', borderRadius: 99, fontSize: 12, fontWeight: 700, background: isOnline ? '#DCFCE7' : '#FEE2E2', color: isOnline ? '#166534' : '#991B1B', whiteSpace: 'nowrap' }}>
               {isOnline ? strings.online : strings.offline} {outboxCount > 0 ? `(${outboxCount} queued)` : ''}
             </span>
             {outboxCount > 0 && isOnline && (
               <button onClick={async () => { const r = await flushOfflineOutbox(apiFetch); notify(`Synced ${r.synced} queued bills`, 'success'); reloadAll(); }} style={{ padding: '5px 10px', borderRadius: 6, border: 'none', background: theme.action, color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 12 }}>Sync Queue</button>
             )}
-            <button onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})} style={{ padding: '5px 10px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, cursor: 'pointer', fontSize: 12 }}>⛶ Fullscreen</button>
+            <button onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})} style={{ padding: '5px 10px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, cursor: 'pointer', fontSize: 12, whiteSpace: 'nowrap' }}>⛶ Fullscreen</button>
           </div>
         </header>
 
+        {requiresBusinessSetup && (
+          <div style={{ margin: '8px 14px 0', padding: '8px 12px', borderRadius: 8, background: '#FEF3C7', border: '1px solid #F59E0B', color: '#92400E', fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <span><strong>Shop Setup Needed:</strong> Select your exact business category, shop type & modules so product autocomplete stays scoped accurately.</span>
+            <Link href="/pos/settings" style={{ padding: '5px 11px', borderRadius: 6, background: '#B45309', color: '#fff', fontWeight: 700, textDecoration: 'none', fontSize: 12 }}>Configure Business Type →</Link>
+          </div>
+        )}
+
         {toast && (
-          <div style={{ margin: '8px 16px 0', padding: '9px 14px', borderRadius: 8, background: toast.tone === 'danger' ? '#DC2626' : '#16A34A', color: '#fff', fontWeight: 700, fontSize: 13 }}>
+          <div style={{ margin: '8px 14px 0', padding: '9px 14px', borderRadius: 8, background: toast.tone === 'danger' ? '#DC2626' : '#16A34A', color: '#fff', fontWeight: 700, fontSize: 13 }}>
             {toast.msg}
           </div>
         )}
 
-        <div style={{ padding: 14, flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <div className="dz-content-body">
           {activeTab === 'pos' && (
             <PosTerminalPanel
               theme={theme}
@@ -262,6 +344,7 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
               theme={theme}
               shop={shop}
               products={products}
+              overview={overview}
               apiFetch={apiFetch}
               onReloadAll={reloadAll}
               isOnline={isOnline}
@@ -290,10 +373,9 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
         </div>
       </div>
 
-      {/* Ctrl+K Quick Navigation Modal */}
       {quickJumpOpen && (
         <div onClick={() => setQuickJumpOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 99 }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ width: 420, background: theme.surface, borderRadius: 12, padding: 16, border: `1px solid ${theme.border}` }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: 'min(420px, 92vw)', background: theme.surface, borderRadius: 12, padding: 16, border: `1px solid ${theme.border}` }}>
             <h4 style={{ margin: '0 0 10px' }}>Quick Jump (Ctrl+K)</h4>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
               {navItems.map((it) => (

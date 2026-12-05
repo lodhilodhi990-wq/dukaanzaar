@@ -146,6 +146,16 @@ export default async function handler(req, res) {
         const trialDays = Number(data.trialDays || 14);
         const now = new Date();
 
+        const modeDefaults = {
+          TECH: { cat: 'CAT-02', bt: 'BT_CAT02_MOBILE_ACCESSORIES_SHOP', mods: ['TECHNOLOGY'] },
+          GENERAL: { cat: 'CAT-01', bt: 'BT_CAT01_GENERAL_STORE', mods: ['GROCERY'] },
+          MEDICAL: { cat: 'CAT-03', bt: 'BT_CAT03_MEDICAL_STORE', mods: ['PHARMACY'] },
+          GARMENTS: { cat: 'CAT-06', bt: 'BT_CAT06_GARMENTS_SHOP', mods: ['CLOTHING'] },
+          BAKERY: { cat: 'CAT-04', bt: 'BT_CAT04_BAKERY', mods: ['BAKERY', 'FRUIT_VEG'] },
+          RESTAURANT: { cat: 'CAT-05', bt: 'BT_CAT05_RESTAURANT', mods: ['RESTAURANT'] },
+          CUSTOM: { cat: 'CAT-25', bt: 'BT_CAT25_CUSTOM_SHOP', mods: ['CUSTOM_BUSINESS'] }
+        };
+        const mDef = modeDefaults[mode] || modeDefaults.TECH;
         const created = await prisma.$transaction(async (tx) => {
           const tenant = await tx.tenant.create({
             data: {
@@ -153,6 +163,10 @@ export default async function handler(req, res) {
               plan: planCode,
               status: isTrial ? 'TRIAL' : 'ACTIVE',
               mode,
+              businessCategoryId: data.businessCategoryId || mDef.cat,
+              businessTypeId: data.businessTypeId || mDef.bt,
+              enabledModules: Array.isArray(data.enabledModules) ? data.enabledModules : mDef.mods,
+              onboardingCompleted: true,
               pricePkr: Number(data.pricePkr ?? plan?.pricePkr ?? 2500),
               maxBranches: Number(data.maxBranches ?? plan?.maxBranches ?? 2),
               maxDevices: Number(data.maxDevices ?? plan?.maxDevices ?? 4),

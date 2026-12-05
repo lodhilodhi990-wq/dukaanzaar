@@ -19,7 +19,7 @@ const cataloguesOut = path.join(rootDir, 'catalogues', 'universal_catalogue.json
 fs.writeFileSync(
   cataloguesOut,
   JSON.stringify({
-    version: '1.0.0',
+    version: '2.0.0',
     generatedAt: new Date().toISOString(),
     stats,
     items
@@ -68,15 +68,13 @@ const compactCatalogue = items.map((it) => {
     b: it.brand,
     m: it.model,
     v: it.variantName,
+    pf: it.productFamily,
     c: it.categoryCode,
     sc: it.subcategoryName,
     u: it.defaultUnit,
-    p: it.suggestedPrice,
-    cp: it.suggestedCost,
     mod: it.moduleCodes,
     a: it.aliases
   };
-  // Only store explicit bt array when narrowed below full category
   if (it.businessTypeIds.length < (typesCountByCat[it.categoryCode] || 999)) {
     row.bt = it.businessTypeIds;
   }
@@ -84,7 +82,7 @@ const compactCatalogue = items.map((it) => {
 });
 
 const androidCatPath = path.join(assetsDir, 'universal_catalogue.json');
-fs.writeFileSync(androidCatPath, JSON.stringify({ version: '1.0.0', count: compactCatalogue.length, items: compactCatalogue }));
+fs.writeFileSync(androidCatPath, JSON.stringify({ version: '2.0.0', count: compactCatalogue.length, items: compactCatalogue }));
 
 const fullBytes = fs.statSync(cataloguesOut).size;
 const androidBytes = fs.statSync(androidCatPath).size;

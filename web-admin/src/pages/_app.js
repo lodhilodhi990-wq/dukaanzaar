@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import '../styles/webpos.css';
 
 export default function DukaanZaarApp({ Component, pageProps }) {
   useEffect(() => {

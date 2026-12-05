@@ -159,8 +159,9 @@ export async function flushOfflineOutbox(apiFetchFn) {
 }
 
 export async function offlineSearchAutocomplete(query, businessTypeId = null, enabledModules = [], limit = 15) {
-  const q = String(query || '').trim().toLowerCase();
+  const q = String(query || '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (q.length < 2) return [];
+  const qTokens = q.split(' ').filter(Boolean);
   const [products, catalogue] = await Promise.all([idbGetAll('products'), idbGetAll('catalogue')]);
 
   const matches = [];
@@ -168,7 +169,7 @@ export async function offlineSearchAutocomplete(query, businessTypeId = null, en
     if (p.archived) continue;
     const v = Array.isArray(p.variants) && p.variants[0] ? p.variants[0] : {};
     const hay = `${p.name} ${p.brand || ''} ${p.model || ''} ${v.name || ''} ${v.skuBarcode || ''}`.toLowerCase();
-    if (hay.includes(q)) {
+    if (qTokens.every((t) => hay.includes(t))) {
       matches.push({
         source: 'MERCHANT',
         productId: p.id,
@@ -182,30 +183,40 @@ export async function offlineSearchAutocomplete(query, businessTypeId = null, en
         suggestedCost: Number(v.cost || 0),
         currentQty: Number(v.quantity || 0),
         defaultUnit: v.unit || 'pcs',
-        score: hay.startsWith(q) ? 1200 : 1000
+        score: hay.startsWith(q) ? 2400 : 2000
       });
     }
   }
 
   for (const tpl of catalogue) {
+    if (!businessTypeId && (!enabledModules || enabledModules.length === 0)) continue;
     if (businessTypeId && Array.isArray(tpl.businessTypeIds) && tpl.businessTypeIds.length > 0) {
       const modMatch = Array.isArray(tpl.moduleCodes) && tpl.moduleCodes.some((m) => enabledModules.includes(m));
       if (!tpl.businessTypeIds.includes(businessTypeId) && !modMatch) continue;
     }
-    const hay = `${tpl.name} ${tpl.brand || ''} ${tpl.model || ''} ${tpl.variantName || ''} ${(tpl.aliases || []).join(' ')}`.toLowerCase();
-    if (hay.includes(q)) {
-      matches.push({
-        source: 'GLOBAL_CATALOGUE',
-        globalSku: tpl.globalSku,
-        name: tpl.name,
-        brand: tpl.brand || '',
-        variantName: tpl.variantName || '',
-        defaultUnit: tpl.defaultUnit || 'pcs',
-        suggestedPrice: Number(tpl.suggestedPrice || 0),
-        suggestedCost: Number(tpl.suggestedCost || 0),
-        score: hay.startsWith(q) ? 550 : 450
-      });
-    }
+    const core = `${tpl.name} ${tpl.model || ''}`.toLowerCase();
+    const hay = `${core} ${tpl.brand || ''} ${tpl.variantName || ''} ${(tpl.aliases || []).join(' ')}`.toLowerCase();
+    if (!qTokens.every((t) => hay.includes(t))) continue;
+    if (qTokens.length > 1 && !qTokens.some((t) => core.includes(t))) continue;
+
+    let score = 500;
+    if (core.includes(q)) score += 250;
+    if (core.startsWith(qTokens[0])) score += 100;
+
+    matches.push({
+      source: 'GLOBAL_CATALOGUE',
+      globalSku: tpl.globalSku,
+      name: tpl.name,
+      brand: tpl.brand || '',
+      model: tpl.model || '',
+      variantName: tpl.variantName || '',
+      productFamily: tpl.productFamily || 'GENERAL_UNIT',
+      attributeKeys: tpl.attributeKeys || [],
+      defaultUnit: tpl.defaultUnit || 'pcs',
+      suggestedPrice: null,
+      suggestedCost: null,
+      score
+    });
   }
 
   matches.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));

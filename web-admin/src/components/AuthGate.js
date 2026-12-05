@@ -29,6 +29,11 @@ export default function AuthGate({ requiredRole = 'merchant', title = 'DukaanZaa
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && window.__DZ_TEST_USER__) {
+      setUser(window.__DZ_TEST_USER__);
+      setLoading(false);
+      return;
+    }
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setLoading(false);
