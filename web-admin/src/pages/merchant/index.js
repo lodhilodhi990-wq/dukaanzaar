@@ -36,6 +36,27 @@ function MerchantDashboardContent({ user, signOutUser }) {
   const [newStaff, setNewStaff] = useState({ name: '', email: '', phone: '', role: 'CASHIER', pin: '' });
   const [newReturn, setNewReturn] = useState({ saleId: '', totalRefund: '', reason: '' });
 
+  // WhatsApp QR Code state
+  const [waQrDataUrl, setWaQrDataUrl] = useState(null);
+  const [waStatus, setWaStatus] = useState('DISCONNECTED');
+  const [waPhone, setWaPhone] = useState(null);
+  const [waLoading, setWaLoading] = useState(false);
+
+  const loadWhatsAppQr = async () => {
+    if (!data?.tenant?.id) return;
+    setWaLoading(true);
+    try {
+      const res = await apiFetch(`/api/whatsapp/qr?tenantId=${data.tenant.id}`, { method: 'POST' });
+      setWaStatus(res.status || 'DISCONNECTED');
+      setWaQrDataUrl(res.qrDataUrl || null);
+      setWaPhone(res.connectedPhone || null);
+    } catch (err) {
+      setWaStatus('DISCONNECTED');
+    } finally {
+      setWaLoading(false);
+    }
+  };
+
   const loadOverview = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -89,7 +110,12 @@ function MerchantDashboardContent({ user, signOutUser }) {
           shopName: data.tenant.name
         })
       });
-      setNotice(`WhatsApp (${resp.provider || resp.status}): ${resp.status} -> ${cust.name}`);
+      if (resp.waUrl) {
+        window.open(resp.waUrl, '_blank');
+        setNotice(`Direct WhatsApp link opened for ${cust.name}.`);
+      } else {
+        setNotice(`WhatsApp (${resp.provider || resp.status}): ${resp.status} -> ${cust.name}`);
+      }
     } catch (err) {
       setError(err.message);
     }
@@ -377,8 +403,34 @@ function MerchantDashboardContent({ user, signOutUser }) {
             )}
 
             {tab === 'udhaar' && (
-              <div style={cardStyle}>
-                <h3 style={{ marginTop: 0 }}>Customer Udhaar & WhatsApp Reminders</h3>
+              <div style={{ display: 'grid', gap: '18px' }}>
+                <div style={{ ...cardStyle, background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+                  <h3 style={{ marginTop: 0, color: '#0f172a' }}>📱 Connect Shop WhatsApp via QR Code (No Meta Account Required)</h3>
+                  <p style={{ fontSize: '13px', color: '#475569', marginBottom: '12px' }}>
+                    Meta Developer Account ki zaroorat nahi hai. Niche button dabayein, QR code scan karein aur apni dukaan ka WhatsApp AI Agent connect karein.
+                  </p>
+                  <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <button onClick={loadWhatsAppQr} disabled={waLoading} style={{ ...btnPrimary, backgroundColor: '#25D366' }}>
+                      {waLoading ? 'Generating QR Code...' : '⚡ Generate / Refresh WhatsApp QR Code'}
+                    </button>
+                    {waStatus === 'CONNECTED' && (
+                      <span style={{ color: '#059669', fontWeight: 700, fontSize: '13px' }}>
+                        ✅ Connected: +{waPhone || 'Shop WhatsApp'}
+                      </span>
+                    )}
+                  </div>
+                  {waQrDataUrl && (
+                    <div style={{ marginTop: '14px', padding: '12px', background: '#ffffff', borderRadius: '8px', display: 'inline-block', border: '1px solid #cbd5e1' }}>
+                      <img src={waQrDataUrl} alt="WhatsApp QR Code" style={{ width: '220px', height: '220px', display: 'block' }} />
+                      <p style={{ margin: '8px 0 0 0', fontSize: '12px', color: '#334155', textAlign: 'center', fontWeight: 600 }}>
+                        Open WhatsApp -&gt; Linked Devices -&gt; Scan QR
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div style={cardStyle}>
+                  <h3 style={{ marginTop: 0 }}>Customer Udhaar & WhatsApp Reminders</h3>
                 <form onSubmit={(e) => { e.preventDefault(); runAction('ADD_CUSTOMER', { ...newCustomer, creditLimit: Math.round(Number(newCustomer.creditLimit || 0) * 100), balance: Math.round(Number(newCustomer.balance || 0) * 100) }, 'Customer added.'); setNewCustomer({ name: '', phone: '', creditLimit: '', balance: '', dueDate: '' }); }} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
                   <input placeholder="Customer Name*" value={newCustomer.name} onChange={(e) => setNewCustomer({ ...newCustomer, name: e.target.value })} required style={inputStyle} />
                   <input placeholder="WhatsApp Phone" value={newCustomer.phone} onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })} style={inputStyle} />
@@ -403,6 +455,7 @@ function MerchantDashboardContent({ user, signOutUser }) {
                     ))}
                   </tbody>
                 </table>
+              </div>
               </div>
             )}
 

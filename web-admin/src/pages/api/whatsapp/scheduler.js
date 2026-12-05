@@ -210,11 +210,18 @@ export default async function handler(req, res) {
       dispatchResult = await dispatchViaBaileysWorker(sessionId, digits, messageBody);
     }
 
+    const waUrl = `https://wa.me/${digits}?text=${encodeURIComponent(messageBody)}`;
+
     if (!dispatchResult) {
-      return res.status(503).json({
-        error: 'No live WhatsApp transport configured. Set WHATSAPP_API_TOKEN + WHATSAPP_PHONE_NUMBER_ID (Meta Cloud API) or WHATSAPP_WORKER_URL (Baileys Worker).',
-        provider: 'UNCONFIGURED',
-        status: 'NOT_SENT'
+      return res.status(200).json({
+        ok: true,
+        tenantId,
+        sessionId,
+        provider: 'DIRECT_WA_LINK',
+        status: 'DIRECT_LINK_READY',
+        message: 'Meta API not configured. Open direct WhatsApp web/app link to send.',
+        waUrl,
+        templateBody: messageBody
       });
     }
 
