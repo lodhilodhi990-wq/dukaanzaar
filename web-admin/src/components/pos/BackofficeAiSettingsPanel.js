@@ -1,12 +1,17 @@
 import { useState, useEffect } from 'react';
 import { BUSINESS_CATEGORIES, BUSINESS_TYPES, SPECIALIZED_MODULES } from '../../data/businessTaxonomy';
-import { cacheUniversalCatalogueOffline, getOfflineCatalogueStats } from '../../lib/offline/posIndexedDb';
+import { cacheUniversalCatalogueOffline, getOfflineCatalogueStats, getOfflineOutbox, flushOfflineOutbox } from '../../lib/offline/posIndexedDb';
 import {
   connectWebUsbPrinter,
   connectWebSerialPrinter,
   getUsbConnectionStatus,
   getPaperWidthMm,
   setPaperWidthMm,
+  getAutoPrintEnabled,
+  setAutoPrintEnabled,
+  getCashDrawerKickEnabled,
+  setCashDrawerKickEnabled,
+  openCashDrawer,
   printReceiptSmart
 } from '../../lib/usbPrinter';
 
@@ -46,6 +51,12 @@ export default function BackofficeAiSettingsPanel({
   const [staffForm, setStaffForm] = useState({ name: '', email: '', phone: '', role: 'CASHIER', password: '' });
   const [usbStatus, setUsbStatus] = useState(() => getUsbConnectionStatus());
   const [paperMm, setPaperMm] = useState(() => getPaperWidthMm());
+  const [autoPrint, setAutoPrint] = useState(() => getAutoPrintEnabled());
+  const [drawerKick, setDrawerKick] = useState(() => getCashDrawerKickEnabled());
+  const [enterpriseData, setEnterpriseData] = useState(null);
+  const [taxForm, setTaxForm] = useState({ taxRatePercent: 0, taxLabel: 'GST', loyaltyRatePkrPerPoint: 100 });
+  const [transferForm, setTransferForm] = useState({ variantId: '', fromBranchId: '', toBranchId: '', quantity: 1 });
+  const [offlineQueue, setOfflineQueue] = useState([]);
 
   useEffect(() => {
     if (shop?.businessCategoryId) setSelCatId(shop.businessCategoryId);
@@ -57,9 +68,30 @@ export default function BackofficeAiSettingsPanel({
   useEffect(() => {
     if (activeTab === 'dashboard' || activeTab === 'reports') {
       apiFetch('/api/reports/summary?days=30').then(setReport).catch(() => {});
+      apiFetch('/api/merchant/enterprise?days=30').then((e) => {
+        setEnterpriseData(e);
+        if (e?.tenant) {
+          setTaxForm({
+            taxRatePercent: e.tenant.taxRatePercent ?? 0,
+            taxLabel: e.tenant.taxLabel || 'GST',
+            loyaltyRatePkrPerPoint: e.tenant.loyaltyRatePkrPerPoint || 100
+          });
+        }
+      }).catch(() => {});
     }
     if (activeTab === 'settings') {
       getOfflineCatalogueStats().then(setOfflineMeta).catch(() => {});
+      getOfflineOutbox().then(setOfflineQueue).catch(() => {});
+      apiFetch('/api/merchant/enterprise?days=30').then((e) => {
+        setEnterpriseData(e);
+        if (e?.tenant) {
+          setTaxForm({
+            taxRatePercent: e.tenant.taxRatePercent ?? 0,
+            taxLabel: e.tenant.taxLabel || 'GST',
+            loyaltyRatePkrPerPoint: e.tenant.loyaltyRatePkrPerPoint || 100
+          });
+        }
+      }).catch(() => {});
       apiFetch('/api/merchant/staff')
         .then((r) => {
           setStaffList(r.staff || []);
@@ -106,6 +138,93 @@ export default function BackofficeAiSettingsPanel({
                 <span>{i.name}</span><strong style={{ color: theme.danger }}>Left: {i.qty}</strong>
               </div>
             ))}
+          </div>
+        </div>
+
+        <div className="dz-two-col-form" style={{ marginTop: 16 }}>
+          <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h3 style={{ margin: 0 }}>⏰ Expiry &amp; Dead-Stock Alerts</h3>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const csv = await apiFetch('/api/merchant/enterprise?days=30&export=csv');
+                    const blob = new Blob([typeof csv === 'string' ? csv : JSON.stringify(csv)], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'dukaanzaar-accounting-30d.csv';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    notify('Accounting CSV downloaded!', 'success');
+                  } catch (err) {
+                    notify(err.message || 'CSV export failed', 'danger');
+                  }
+                }}
+                style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: theme.primary, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+              >
+                ⬇ Export Accounting CSV
+              </button>
+            </div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: theme.danger, marginBottom: 4 }}>Expiring / Expired ({(enterpriseData?.expiryAlerts || []).length})</div>
+            {(enterpriseData?.expiryAlerts || []).slice(0, 6).map((ex, idx) => (
+              <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: `1px solid ${theme.border}`, fontSize: 12 }}>
+                <span>{ex.productName} ({ex.batchNumber})</span>
+                <strong style={{ color: ex.expired ? theme.danger : '#d97706' }}>{new Date(ex.expiryDate).toLocaleDateString()} • Qty {ex.quantity}</strong>
+              </div>
+            ))}
+            <div style={{ fontSize: 12, fontWeight: 700, color: theme.muted, marginTop: 10, marginBottom: 4 }}>Dead-Stock 30d ({(enterpriseData?.deadStock || []).length})</div>
+            {(enterpriseData?.deadStock || []).slice(0, 6).map((ds) => (
+              <div key={ds.variantId} style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', borderBottom: `1px solid ${theme.border}`, fontSize: 12 }}>
+                <span>{ds.productName}</span><span>Qty {ds.quantity} (PKR {ds.stockValue.toLocaleString()})</span>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 16 }}>
+            <h3 style={{ marginTop: 0 }}>🏢 Multi-Branch Profit &amp; Stock Transfer</h3>
+            {(enterpriseData?.branchSummary || []).map((b) => (
+              <div key={b.branchId} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: `1px solid ${theme.border}`, fontSize: 12 }}>
+                <span><strong>{b.branchName}</strong> ({b.salesCount} bills)</span>
+                <strong style={{ color: b.netProfit >= 0 ? theme.success : theme.danger }}>Net: PKR {b.netProfit.toLocaleString()}</strong>
+              </div>
+            ))}
+            {(enterpriseData?.branchSummary || []).length >= 2 && (
+              <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                <select value={transferForm.variantId} onChange={(e) => setTransferForm({ ...transferForm, variantId: e.target.value })} style={{ gridColumn: '1 / -1', padding: 7, borderRadius: 6, border: `1px solid ${theme.border}` }}>
+                  <option value="">Select Product to Transfer...</option>
+                  {(products || []).flatMap((p) => (p.variants || []).map((v) => (
+                    <option key={v.id} value={v.id}>{p.name} ({v.quantity} avail)</option>
+                  )))}
+                </select>
+                <select value={transferForm.fromBranchId} onChange={(e) => setTransferForm({ ...transferForm, fromBranchId: e.target.value })} style={{ padding: 7, borderRadius: 6, border: `1px solid ${theme.border}` }}>
+                  <option value="">From Branch...</option>
+                  {(enterpriseData?.branchSummary || []).map((b) => <option key={b.branchId} value={b.branchId}>{b.branchName}</option>)}
+                </select>
+                <select value={transferForm.toBranchId} onChange={(e) => setTransferForm({ ...transferForm, toBranchId: e.target.value })} style={{ padding: 7, borderRadius: 6, border: `1px solid ${theme.border}` }}>
+                  <option value="">To Branch...</option>
+                  {(enterpriseData?.branchSummary || []).map((b) => <option key={b.branchId} value={b.branchId}>{b.branchName}</option>)}
+                </select>
+                <input type="number" min="1" value={transferForm.quantity} onChange={(e) => setTransferForm({ ...transferForm, quantity: Number(e.target.value || 1) })} style={{ padding: 7, borderRadius: 6, border: `1px solid ${theme.border}` }} />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await apiFetch('/api/merchant/enterprise', { method: 'POST', body: { action: 'TRANSFER_STOCK', data: transferForm } });
+                      notify('Branch stock transfer recorded!', 'success');
+                      const e = await apiFetch('/api/merchant/enterprise?days=30');
+                      setEnterpriseData(e);
+                    } catch (err) {
+                      notify(err.message || 'Transfer failed', 'danger');
+                    }
+                  }}
+                  style={{ padding: 8, borderRadius: 6, border: 'none', background: theme.action, color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Transfer Stock
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -427,7 +546,107 @@ export default function BackofficeAiSettingsPanel({
             >
               🖨️ Test USB Print
             </button>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await openCashDrawer();
+                  notify(`Cash Drawer kicked via ${res.mode}!`, 'success');
+                } catch (err) {
+                  notify(err.message || 'Cash drawer error', 'danger');
+                }
+              }}
+              style={{ padding: '9px 14px', borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.surfaceAlt, color: theme.text, fontWeight: 700, cursor: 'pointer' }}
+            >
+              💵 Kick Cash Drawer
+            </button>
           </div>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 12, fontSize: 13 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 600 }}>
+              <input
+                type="checkbox"
+                checked={autoPrint}
+                onChange={(e) => {
+                  setAutoPrintEnabled(e.target.checked);
+                  setAutoPrint(e.target.checked);
+                }}
+              />
+              Auto-Print Receipt After Checkout
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 600 }}>
+              <input
+                type="checkbox"
+                checked={drawerKick}
+                onChange={(e) => {
+                  setCashDrawerKickEnabled(e.target.checked);
+                  setDrawerKick(e.target.checked);
+                }}
+              />
+              Open Cash Drawer on Print (ESC p)
+            </label>
+          </div>
+        </div>
+
+        <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 18 }}>
+          <h3 style={{ marginTop: 0 }}>🧾 Tax / GST &amp; Loyalty Points</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 10 }}>
+            <div>
+              <label style={{ fontSize: 11, color: theme.muted }}>Tax % (e.g. 18)</label>
+              <input type="number" min="0" max="50" step="0.5" value={taxForm.taxRatePercent} onChange={(e) => setTaxForm({ ...taxForm, taxRatePercent: Number(e.target.value || 0) })} style={{ width: '100%', padding: 8, borderRadius: 8, border: `1px solid ${theme.border}` }} />
+            </div>
+            <div>
+              <label style={{ fontSize: 11, color: theme.muted }}>Tax Label</label>
+              <input value={taxForm.taxLabel} onChange={(e) => setTaxForm({ ...taxForm, taxLabel: e.target.value })} style={{ width: '100%', padding: 8, borderRadius: 8, border: `1px solid ${theme.border}` }} />
+            </div>
+            <div>
+              <label style={{ fontSize: 11, color: theme.muted }}>PKR / 1 Point</label>
+              <input type="number" min="10" value={taxForm.loyaltyRatePkrPerPoint} onChange={(e) => setTaxForm({ ...taxForm, loyaltyRatePkrPerPoint: Number(e.target.value || 100) })} style={{ width: '100%', padding: 8, borderRadius: 8, border: `1px solid ${theme.border}` }} />
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await apiFetch('/api/merchant/enterprise', { method: 'POST', body: { action: 'UPDATE_TAX_LOYALTY', data: taxForm } });
+                notify('Tax & Loyalty settings saved!', 'success');
+                onReloadAll();
+              } catch (err) {
+                notify(err.message || 'Save failed', 'danger');
+              }
+            }}
+            style={{ width: '100%', padding: 10, borderRadius: 8, border: 'none', background: theme.primary, color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+          >
+            💾 Save Tax &amp; Loyalty Rules
+          </button>
+        </div>
+
+        <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <h3 style={{ margin: 0 }}>🔄 Offline Sync Center ({offlineQueue.length})</h3>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await flushOfflineOutbox(apiFetch);
+                const updated = await getOfflineOutbox();
+                setOfflineQueue(updated);
+                notify(`Synced ${res.flushed} offline item(s); ${res.remaining} remaining.`, 'success');
+                if (res.flushed > 0) onReloadAll();
+              }}
+              style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: theme.success, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+            >
+              Sync All Now
+            </button>
+          </div>
+          {offlineQueue.length === 0 ? (
+            <div style={{ fontSize: 12, color: theme.muted }}>All offline operations are synced with the cloud.</div>
+          ) : (
+            offlineQueue.slice(0, 8).map((op) => (
+              <div key={op.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: `1px solid ${theme.border}`, fontSize: 12 }}>
+                <span>{op.opType} • {new Date(op.createdAt).toLocaleTimeString()}</span>
+                <span style={{ color: '#d97706', fontWeight: 700 }}>PENDING</span>
+              </div>
+            ))
+          )}
         </div>
 
         <div style={{ gridColumn: '1 / -1', background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 18 }}>

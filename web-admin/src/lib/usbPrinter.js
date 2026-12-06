@@ -4,6 +4,8 @@
  */
 
 const PAPER_WIDTH_KEY = 'dz_thermal_paper_mm';
+const AUTO_PRINT_KEY = 'dz_auto_print_receipt';
+const DRAWER_KICK_KEY = 'dz_cash_drawer_kick';
 
 let activeUsbDevice = null;
 let activeUsbEndpointOut = null;
@@ -18,6 +20,44 @@ export function getPaperWidthMm() {
 export function setPaperWidthMm(mm) {
   if (typeof window === 'undefined') return;
   window.localStorage.setItem(PAPER_WIDTH_KEY, mm === 58 ? '58' : '80');
+}
+
+export function getAutoPrintEnabled() {
+  if (typeof window === 'undefined') return false;
+  return window.localStorage.getItem(AUTO_PRINT_KEY) === '1';
+}
+
+export function setAutoPrintEnabled(enabled) {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(AUTO_PRINT_KEY, enabled ? '1' : '0');
+}
+
+export function getCashDrawerKickEnabled() {
+  if (typeof window === 'undefined') return false;
+  return window.localStorage.getItem(DRAWER_KICK_KEY) === '1';
+}
+
+export function setCashDrawerKickEnabled(enabled) {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(DRAWER_KICK_KEY, enabled ? '1' : '0');
+}
+
+export async function openCashDrawer() {
+  const kickBytes = new Uint8Array([0x1B, 0x70, 0x00, 0x19, 0xFA]);
+  if (activeUsbDevice?.opened && activeUsbEndpointOut != null) {
+    await activeUsbDevice.transferOut(activeUsbEndpointOut, kickBytes);
+    return { mode: 'WEBUSB' };
+  }
+  if (activeSerialPort?.writable) {
+    const writer = activeSerialPort.writable.getWriter();
+    try {
+      await writer.write(kickBytes);
+    } finally {
+      writer.releaseLock();
+    }
+    return { mode: 'WEBSERIAL' };
+  }
+  throw new Error('Connect a USB/Serial thermal printer first to kick the cash drawer.');
 }
 
 export function getUsbConnectionStatus() {
@@ -106,13 +146,25 @@ export function buildEscPosReceiptBytes({ shopName = 'DukaanZaar POS', currency 
   }
 
   lines.push(`${line}\n`);
+  if (Number(receipt?.loyaltyRedeemed || 0) > 0) {
+    lines.push(`${padLR('LOYALTY REDEEMED', `-${currency} ${Number(receipt.loyaltyRedeemed).toLocaleString()}`)}\n`);
+  }
+  if (Number(receipt?.taxAmount || 0) > 0) {
+    lines.push(`${padLR(receipt?.taxLabel || 'TAX/GST', `${currency} ${Number(receipt.taxAmount).toLocaleString()}`)}\n`);
+  }
   lines.push('\x1B\x45\x01');
   lines.push(`${padLR('TOTAL', `${currency} ${Number(receipt?.total || 0).toLocaleString()}`)}\n`);
   lines.push('\x1B\x45\x00');
+  if (Number(receipt?.loyaltyEarned || 0) > 0) {
+    lines.push(`${padLR('POINTS EARNED', `+${receipt.loyaltyEarned} pts`)}\n`);
+  }
   lines.push('\x1B\x61\x01');
   lines.push('Thank you for shopping!\n');
   lines.push('Powered by DukaanZaar POS\n\n\n\n');
   lines.push('\x1D\x56\x42\x00'); // GS V 66 0 Partial cut
+  if (getCashDrawerKickEnabled()) {
+    lines.push('\x1B\x70\x00\x19\xFA'); // ESC p Cash drawer kick
+  }
 
   const encoder = new TextEncoder();
   return encoder.encode(lines.join(''));
@@ -169,7 +221,10 @@ export function openBrowserThermalPrint({ shopName = 'DukaanZaar POS', currency 
   <div class="line"></div>
   <table>${rows}</table>
   <div class="line"></div>
+  ${Number(receipt?.loyaltyRedeemed || 0) > 0 ? `<div style="display:flex;justify-content:space-between;font-size:11px;"><span>Loyalty Redeemed</span><span>-${esc(currency)} ${Number(receipt.loyaltyRedeemed).toLocaleString()}</span></div>` : ''}
+  ${Number(receipt?.taxAmount || 0) > 0 ? `<div style="display:flex;justify-content:space-between;font-size:11px;"><span>${esc(receipt?.taxLabel || 'GST')}</span><span>${esc(currency)} ${Number(receipt.taxAmount).toLocaleString()}</span></div>` : ''}
   <div class="total"><span>TOTAL</span><span>${esc(currency)} ${Number(receipt?.total || 0).toLocaleString()}</span></div>
+  ${Number(receipt?.loyaltyEarned || 0) > 0 ? `<div style="font-size:10px;text-align:center;margin-top:2px;">Loyalty Earned: +${Number(receipt.loyaltyEarned)} pts</div>` : ''}
   <div class="line"></div>
   <div class="center" style="font-size:10px;">Thank you! Powered by DukaanZaar POS</div>
 </body>

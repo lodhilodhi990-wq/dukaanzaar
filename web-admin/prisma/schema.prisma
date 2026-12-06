@@ -42,6 +42,9 @@ model Tenant {
   receiptHeader         String?
   receiptFooter         String?
   printerPaperWidth     Int       @default(80)
+  taxRatePercent        Float     @default(0)
+  taxLabel              String    @default("GST")
+  loyaltyRatePkrPerPoint Int      @default(100)
   onboardingCompleted   Boolean   @default(false)
   aiUsageMonthlyLimit   Int       @default(2000)
 
@@ -204,6 +207,9 @@ model Sale {
   receipt     String?
   total       Int
   cost        Int      @default(0)
+  taxAmount   Int      @default(0)
+  loyaltyRedeemed Int  @default(0)
+  loyaltyEarned Int    @default(0)
   status      String   @default("COMPLETED")
   revoked     Boolean  @default(false)
   createdAt   DateTime @default(now())
@@ -288,6 +294,7 @@ model Customer {
   phone         String?
   creditLimit   Int      @default(0)
   balance       Int      @default(0)
+  loyaltyPoints Int      @default(0)
   optInWhatsapp Boolean  @default(true)
   dueDate       String?
   createdAt     DateTime @default(now())

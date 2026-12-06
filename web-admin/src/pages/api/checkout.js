@@ -3,7 +3,7 @@ import { withTenantContext, handleApiError } from '../../lib/prisma.js';
 import { requireApiAuth } from '../../lib/auth.js';
 import { generateServerSignedToken } from '../../lib/receiptToken.js';
 
-const PUBLIC_ORIGIN = process.env.PUBLIC_ORIGIN || 'https://dukaanzaar.netlify.app';
+const PUBLIC_ORIGIN = process.env.PUBLIC_ORIGIN || 'https://dukaanzaarr.vercel.app';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
@@ -22,6 +22,7 @@ export default async function handler(req, res) {
     items = [],       // [{ variantId, productId, name, qty, basis, price, cost, isService, serialNumber }]
     tenders = [],     // [{ method: CASH|EASYPAISA|JAZZCASH|UDHAAR|CARD, amount, reference, customerName, customerPhone }]
     discount = 0,
+    redeemLoyaltyPoints = 0,
     customerId = null,
     receiptNote = null,
     allowExpiredOverride = false
@@ -144,7 +145,27 @@ export default async function handler(req, res) {
         });
       }
 
-      const finalTotal = Math.max(0, subtotal - Math.max(0, Math.round(Number(discount || 0))));
+      const discountAmount = Math.max(0, Math.round(Number(discount || 0)));
+      const afterDiscount = Math.max(0, subtotal - discountAmount);
+
+      let customerRecord = null;
+      if (customerId) {
+        customerRecord = await tx.customer.findFirst({
+          where: { id: String(customerId), tenantId }
+        });
+      }
+
+      const requestedLoyalty = Math.max(0, Math.round(Number(redeemLoyaltyPoints || 0)));
+      const loyaltyRedeemed = customerRecord
+        ? Math.min(requestedLoyalty, Number(customerRecord.loyaltyPoints || 0), afterDiscount)
+        : 0;
+      const taxableBase = Math.max(0, afterDiscount - loyaltyRedeemed);
+      const taxRate = Math.max(0, Number(tenant?.taxRatePercent || 0));
+      const taxAmount = taxRate > 0 ? Math.round((taxableBase * taxRate) / 100) : 0;
+      const finalTotal = taxableBase + taxAmount;
+      const loyaltyRate = Math.max(1, Number(tenant?.loyaltyRatePkrPerPoint || 100));
+      const loyaltyEarned = customerRecord ? Math.floor(finalTotal / loyaltyRate) : 0;
+
       const normalizedTenders = Array.isArray(tenders) && tenders.length > 0
         ? tenders.map((t) => ({
             method: String(t.method || 'CASH').toUpperCase(),
@@ -170,6 +191,9 @@ export default async function handler(req, res) {
           operationId: finalOpId,
           total: finalTotal,
           cost: totalCost,
+          taxAmount,
+          loyaltyRedeemed,
+          loyaltyEarned,
           receipt: receiptText,
           items: { create: resolvedItems },
           tenders: { create: normalizedTenders }
@@ -177,24 +201,32 @@ export default async function handler(req, res) {
         include: { items: true, tenders: true }
       });
 
-      // Handle UDHAAR tender balance charge automatically
+      // Handle UDHAAR tender balance charge + Loyalty Points update
       const udhaarTotal = normalizedTenders
         .filter((t) => t.method === 'UDHAAR')
         .reduce((s, t) => s + t.amount, 0);
-      if (udhaarTotal > 0 && customerId) {
-        await tx.customer.update({
-          where: { id: String(customerId) },
-          data: { balance: { increment: udhaarTotal } }
-        });
-        await tx.udhaarLedger.create({
-          data: {
-            tenantId,
-            customerId: String(customerId),
-            amount: udhaarTotal,
-            type: 'CHARGE',
-            reference: sale.id
-          }
-        });
+      if (customerRecord) {
+        const netLoyaltyDelta = loyaltyEarned - loyaltyRedeemed;
+        if (udhaarTotal > 0 || netLoyaltyDelta !== 0) {
+          await tx.customer.update({
+            where: { id: customerRecord.id },
+            data: {
+              ...(udhaarTotal > 0 ? { balance: { increment: udhaarTotal } } : {}),
+              ...(netLoyaltyDelta !== 0 ? { loyaltyPoints: { increment: netLoyaltyDelta } } : {})
+            }
+          });
+        }
+        if (udhaarTotal > 0) {
+          await tx.udhaarLedger.create({
+            data: {
+              tenantId,
+              customerId: customerRecord.id,
+              amount: udhaarTotal,
+              type: 'CHARGE',
+              reference: sale.id
+            }
+          });
+        }
       }
 
       await tx.outboxEvent.create({
@@ -216,10 +248,34 @@ export default async function handler(req, res) {
 
       const expiresAt = Date.now() + 7 * 24 * 3600 * 1000;
       const token = generateServerSignedToken(sale.id, expiresAt);
+      const publicBillUrl = `${PUBLIC_ORIGIN}/bill/${sale.id}?token=${token}`;
+
+      if (customerRecord?.phone && customerRecord.optInWhatsapp) {
+        const msgIdempotency = `RECEIPT-${sale.id}`;
+        await tx.whatsAppMessageLog.upsert({
+          where: { idempotencyKey: msgIdempotency },
+          update: {},
+          create: {
+            tenantId,
+            recipientType: 'CUSTOMER',
+            recipientId: customerRecord.id,
+            phone: customerRecord.phone,
+            templateType: 'RECEIPT',
+            messageBody: `Shukriya ${customerRecord.name}! Aapka bill ${tenant?.currency || 'PKR'} ${finalTotal.toLocaleString()} tayyar hai. Loyalty: +${loyaltyEarned} pts. Digital Receipt: ${publicBillUrl}`,
+            status: 'QUEUED',
+            idempotencyKey: msgIdempotency
+          }
+        }).catch(() => {});
+      }
+
       return {
         ok: true,
         sale,
-        publicBillUrl: `${PUBLIC_ORIGIN}/bill/${sale.id}?token=${token}`
+        taxAmount,
+        taxLabel: tenant?.taxLabel || 'GST',
+        loyaltyRedeemed,
+        loyaltyEarned,
+        publicBillUrl
       };
     });
 

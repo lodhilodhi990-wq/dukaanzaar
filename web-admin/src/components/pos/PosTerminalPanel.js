@@ -1,11 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { searchSmartAutocomplete } from '../../lib/catalogueEngine';
-import { printReceiptSmart } from '../../lib/usbPrinter';
+import { printReceiptSmart, getAutoPrintEnabled } from '../../lib/usbPrinter';
 import {
   offlineSearchAutocomplete,
   offlineResolveScanCode,
-  enqueueOfflineOperation
+  enqueueOfflineOperation,
+  getOfflineOutbox,
+  flushOfflineOutbox
 } from '../../lib/offline/posIndexedDb';
 
 export default function PosTerminalPanel({
@@ -38,6 +40,18 @@ export default function PosTerminalPanel({
   const [cashReceived, setCashReceived] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [lastReceipt, setLastReceipt] = useState(null);
+  const [offlineCount, setOfflineCount] = useState(0);
+
+  const refreshOfflineCount = async () => {
+    try {
+      const q = await getOfflineOutbox();
+      setOfflineCount(q.length);
+    } catch { /* ignore */ }
+  };
+
+  useEffect(() => {
+    refreshOfflineCount();
+  }, []);
   const videoRef = useRef(null);
   const lastScanRef = useRef({ code: '', ts: 0 });
 
@@ -221,7 +235,15 @@ export default function PosTerminalPanel({
     (sum, it) => sum + Math.round((Number(it.price || 0) * Number(it.qty || 1)) / Math.max(1, Number(it.basis || 1))),
     0
   );
-  const grandTotal = Math.max(0, subtotal - Number(currentBill.discount || 0));
+  const selectedCustomer = customers.find((c) => c.id === currentBill.customerId) || null;
+  const afterDiscount = Math.max(0, subtotal - Number(currentBill.discount || 0));
+  const loyaltyDiscount = currentBill.useLoyalty && selectedCustomer?.loyaltyPoints > 0
+    ? Math.min(Number(selectedCustomer.loyaltyPoints || 0), afterDiscount)
+    : 0;
+  const taxableBase = Math.max(0, afterDiscount - loyaltyDiscount);
+  const taxRate = Number(shop?.taxRatePercent || 0);
+  const taxAmount = taxRate > 0 ? Math.round((taxableBase * taxRate) / 100) : 0;
+  const grandTotal = taxableBase + taxAmount;
   const numericReceived = Number(cashReceived || 0);
   const changeDue = cashReceived !== '' && numericReceived >= grandTotal ? numericReceived - grandTotal : 0;
 
@@ -244,23 +266,41 @@ export default function PosTerminalPanel({
       items: currentBill.items,
       tenders,
       discount: Number(currentBill.discount || 0),
+      redeemLoyaltyPoints: loyaltyDiscount,
       customerId: currentBill.customerId || null,
       receiptNote: currentBill.note || null
     };
 
     try {
+      let receiptObj = null;
       if (isOnline) {
         const res = await apiFetch('/api/checkout', { method: 'POST', body: payload });
-        setLastReceipt({ id: res.sale?.id, total: grandTotal, items: currentBill.items, url: res.publicBillUrl, offline: false });
+        receiptObj = {
+          id: res.sale?.id,
+          total: grandTotal,
+          taxAmount: res.taxAmount ?? taxAmount,
+          taxLabel: res.taxLabel || shop?.taxLabel || 'GST',
+          loyaltyRedeemed: res.loyaltyRedeemed ?? loyaltyDiscount,
+          loyaltyEarned: res.loyaltyEarned ?? 0,
+          items: currentBill.items,
+          url: res.publicBillUrl,
+          offline: false
+        };
+        setLastReceipt(receiptObj);
         notify(`Bill completed! ${shop?.currency || 'PKR'} ${grandTotal.toLocaleString()}`, 'success');
         await onReloadAll();
       } else {
         await enqueueOfflineOperation('SALE', '/api/checkout', 'POST', payload);
-        setLastReceipt({ id: opId, total: grandTotal, items: currentBill.items, offline: true });
+        receiptObj = { id: opId, total: grandTotal, taxAmount, taxLabel: shop?.taxLabel || 'GST', items: currentBill.items, offline: true };
+        setLastReceipt(receiptObj);
+        await refreshOfflineCount();
         notify(`Saved Offline (${opId}). Will auto-sync on reconnect.`, 'success');
       }
+      if (receiptObj && getAutoPrintEnabled()) {
+        printReceiptSmart({ shopName: shop?.name || 'DukaanZaar POS', currency: shop?.currency || 'PKR', receipt: receiptObj }).catch(() => {});
+      }
       setCashReceived('');
-      updateCurrentBill((b) => ({ ...b, items: [], discount: 0, note: '' }));
+      updateCurrentBill((b) => ({ ...b, items: [], discount: 0, useLoyalty: false, note: '' }));
     } catch (e) {
       notify(e.message || 'Checkout failed', 'danger');
     } finally {
@@ -592,16 +632,30 @@ export default function PosTerminalPanel({
             </div>
           )}
 
-          {currentBill.tenderMethod === 'UDHAAR' && (
+          <div style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center' }}>
             <select
               value={currentBill.customerId || ''}
-              onChange={(e) => updateCurrentBill({ customerId: e.target.value })}
-              style={{ width: '100%', padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, fontSize: 12, marginBottom: 6 }}
+              onChange={(e) => updateCurrentBill({ customerId: e.target.value, useLoyalty: false })}
+              style={{ flex: 1, padding: 7, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, fontSize: 12 }}
             >
-              <option value="">-- Select Udhaar Customer --</option>
-              {customers.map((c) => <option key={c.id} value={c.id}>{c.name} (Due: {c.balance})</option>)}
+              <option value="">Walk-in Customer (Optional)</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}{c.balance > 0 ? ` (Due: ${c.balance})` : ''}{c.loyaltyPoints > 0 ? ` (${c.loyaltyPoints} pts)` : ''}
+                </option>
+              ))}
             </select>
-          )}
+            {selectedCustomer?.loyaltyPoints > 0 && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(currentBill.useLoyalty)}
+                  onChange={(e) => updateCurrentBill({ useLoyalty: e.target.checked })}
+                />
+                Redeem {selectedCustomer.loyaltyPoints} pts
+              </label>
+            )}
+          </div>
 
           {currentBill.tenderMethod === 'SPLIT' && (
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 6 }}>
@@ -613,6 +667,16 @@ export default function PosTerminalPanel({
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: theme.muted, marginBottom: 2 }}>
             <span>Subtotal</span><span>{shop?.currency || 'PKR'} {subtotal.toLocaleString()}</span>
           </div>
+          {loyaltyDiscount > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: theme.action, marginBottom: 2 }}>
+              <span>Loyalty Redeemed</span><span>-{shop?.currency || 'PKR'} {loyaltyDiscount.toLocaleString()}</span>
+            </div>
+          )}
+          {taxAmount > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: theme.muted, marginBottom: 2 }}>
+              <span>{shop?.taxLabel || 'GST'} ({taxRate}%)</span><span>{shop?.currency || 'PKR'} {taxAmount.toLocaleString()}</span>
+            </div>
+          )}
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18, fontWeight: 900, marginBottom: 8 }}>
             <span>TOTAL</span>
             <span style={{ color: theme.success }}>{shop?.currency || 'PKR'} {grandTotal.toLocaleString()}</span>
@@ -637,6 +701,23 @@ export default function PosTerminalPanel({
             </button>
           </div>
 
+          {offlineCount > 0 && (
+            <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: 'rgba(245, 158, 11, 0.14)', border: '1px solid #f59e0b', fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>⏳ {offlineCount} offline bill(s) waiting to sync</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await flushOfflineOutbox(apiFetch);
+                  await refreshOfflineCount();
+                  notify(`Synced ${res.flushed} offline bill(s)!`, res.flushed > 0 ? 'success' : 'info');
+                  if (res.flushed > 0) await onReloadAll();
+                }}
+                style={{ padding: '4px 8px', borderRadius: 6, border: 'none', background: '#f59e0b', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 11 }}
+              >
+                Sync Now
+              </button>
+            </div>
+          )}
           {lastReceipt && (
             <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: theme.surfaceAlt, fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <span>Last Bill: {shop?.currency || 'PKR'} {lastReceipt.total} {lastReceipt.offline ? '(Offline Queued)' : ''}</span>
