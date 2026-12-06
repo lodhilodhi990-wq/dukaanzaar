@@ -1,6 +1,14 @@
 import { useState, useEffect } from 'react';
 import { BUSINESS_CATEGORIES, BUSINESS_TYPES, SPECIALIZED_MODULES } from '../../data/businessTaxonomy';
 import { cacheUniversalCatalogueOffline, getOfflineCatalogueStats } from '../../lib/offline/posIndexedDb';
+import {
+  connectWebUsbPrinter,
+  connectWebSerialPrinter,
+  getUsbConnectionStatus,
+  getPaperWidthMm,
+  setPaperWidthMm,
+  printReceiptSmart
+} from '../../lib/usbPrinter';
 
 export default function BackofficeAiSettingsPanel({
   activeTab, // 'dashboard' | 'reports' | 'ai' | 'settings' | 'customers' | 'udhaar' | 'suppliers' | 'purchases' | 'expenses' | 'returns'
@@ -36,6 +44,8 @@ export default function BackofficeAiSettingsPanel({
   const [staffList, setStaffList] = useState([]);
   const [maxStaff, setMaxStaff] = useState(5);
   const [staffForm, setStaffForm] = useState({ name: '', email: '', phone: '', role: 'CASHIER', password: '' });
+  const [usbStatus, setUsbStatus] = useState(() => getUsbConnectionStatus());
+  const [paperMm, setPaperMm] = useState(() => getPaperWidthMm());
 
   useEffect(() => {
     if (shop?.businessCategoryId) setSelCatId(shop.businessCategoryId);
@@ -338,6 +348,86 @@ export default function BackofficeAiSettingsPanel({
             <li><strong>F9 / Ctrl+Enter</strong>: Complete Bill</li>
             <li><strong>+ / -</strong>: Adjust Selected Line Qty</li>
           </ul>
+        </div>
+
+        <div style={{ gridColumn: '1 / -1', background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+            <h3 style={{ margin: 0 }}>🔌 USB Thermal Printer &amp; USB Scanner (PC without Bluetooth)</h3>
+            <span style={{ fontSize: 12, fontWeight: 700, color: usbStatus.usbConnected || usbStatus.serialConnected ? theme.success : theme.muted }}>
+              {usbStatus.usbConnected
+                ? `Connected via WebUSB (${usbStatus.usbDeviceName || 'USB Printer'})`
+                : usbStatus.serialConnected
+                ? 'Connected via USB Serial (COM)'
+                : 'Ready: Browser USB Print (58/80mm) & USB HID Scanner'}
+            </span>
+          </div>
+          <p style={{ margin: '0 0 12px', fontSize: 12, color: theme.muted, lineHeight: 1.6 }}>
+            <strong>USB Barcode Scanner:</strong> Plug in via USB, press <strong>F3</strong> (or click the scanner bar) on the POS screen and scan — zero app install needed.
+            <br />
+            <strong>USB Thermal Printer (58mm / 80mm):</strong> Connect directly in Chrome/Edge via WebUSB or COM Serial, or use built-in Browser USB Print with your Windows/Mac printer driver.
+          </p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <select
+              value={paperMm}
+              onChange={(e) => {
+                const mm = Number(e.target.value) === 58 ? 58 : 80;
+                setPaperWidthMm(mm);
+                setPaperMm(mm);
+              }}
+              style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }}
+            >
+              <option value={80}>Paper: 80mm Thermal</option>
+              <option value={58}>Paper: 58mm Thermal</option>
+            </select>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const st = await connectWebUsbPrinter();
+                  setUsbStatus(st);
+                  notify('USB Printer connected via WebUSB!', 'success');
+                } catch (err) {
+                  notify(err.message || 'Could not connect WebUSB printer', 'danger');
+                }
+              }}
+              style={{ padding: '9px 14px', borderRadius: 8, border: 'none', background: theme.primary, color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+            >
+              🔌 Connect USB Printer (WebUSB)
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const st = await connectWebSerialPrinter(9600);
+                  setUsbStatus(st);
+                  notify('USB Serial (COM) Printer connected!', 'success');
+                } catch (err) {
+                  notify(err.message || 'Could not connect Serial printer', 'danger');
+                }
+              }}
+              style={{ padding: '9px 14px', borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.surfaceAlt, color: theme.text, fontWeight: 700, cursor: 'pointer' }}
+            >
+              🔌 Connect USB Serial (COM)
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await printReceiptSmart({
+                    shopName: shop?.name || 'DukaanZaar POS',
+                    currency: shop?.currency || 'PKR',
+                    receipt: { id: 'TEST-USB', total: 100, items: [{ name: 'Test USB Receipt Item', qty: 1, price: 100 }] }
+                  });
+                  notify(`Test receipt sent via ${res.mode === 'BROWSER_PRINT' ? 'Browser USB Print' : res.mode}`, 'success');
+                } catch (err) {
+                  notify(err.message || 'Test print failed', 'danger');
+                }
+              }}
+              style={{ padding: '9px 14px', borderRadius: 8, border: 'none', background: theme.success, color: '#fff', fontWeight: 700, cursor: 'pointer' }}
+            >
+              🖨️ Test USB Print
+            </button>
+          </div>
         </div>
 
         <div style={{ gridColumn: '1 / -1', background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 18 }}>

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { searchSmartAutocomplete } from '../../lib/catalogueEngine';
+import { printReceiptSmart } from '../../lib/usbPrinter';
 import {
   offlineSearchAutocomplete,
   offlineResolveScanCode,
@@ -637,9 +638,25 @@ export default function PosTerminalPanel({
           </div>
 
           {lastReceipt && (
-            <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: theme.surfaceAlt, fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ marginTop: 8, padding: 8, borderRadius: 8, background: theme.surfaceAlt, fontSize: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <span>Last Bill: {shop?.currency || 'PKR'} {lastReceipt.total} {lastReceipt.offline ? '(Offline Queued)' : ''}</span>
-              {lastReceipt.url && <a href={lastReceipt.url} target="_blank" rel="noreferrer" style={{ color: theme.action, fontWeight: 700 }}>Open Receipt ↗</a>}
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await printReceiptSmart({ shopName: shop?.name || 'DukaanZaar POS', currency: shop?.currency || 'PKR', receipt: lastReceipt });
+                      notify(`Printed via ${res.mode === 'BROWSER_PRINT' ? 'USB/Browser Thermal Print' : res.mode}`, 'success');
+                    } catch (err) {
+                      notify(err.message || 'Print failed', 'danger');
+                    }
+                  }}
+                  style={{ padding: '4px 8px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, fontWeight: 700, cursor: 'pointer', fontSize: 11 }}
+                >
+                  🖨️ Print USB
+                </button>
+                {lastReceipt.url && <a href={lastReceipt.url} target="_blank" rel="noreferrer" style={{ color: theme.action, fontWeight: 700 }}>Open Receipt ↗</a>}
+              </div>
             </div>
           )}
         </div>
