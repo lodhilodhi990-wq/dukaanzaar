@@ -150,6 +150,10 @@ html, body {
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 10px;
   min-width: 0;
+  max-height: calc(100vh - 235px);
+  overflow-y: auto;
+  padding-right: 4px;
+  align-content: start;
 }
 
 .dz-product-list {
@@ -157,6 +161,9 @@ html, body {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  max-height: calc(100vh - 235px);
+  overflow-y: auto;
+  padding-right: 4px;
 }
 
 /* Region C: Checkout Panel */
@@ -214,6 +221,12 @@ html, body {
   .dz-checkout-panel {
     position: static;
     max-height: none;
+  }
+  .dz-product-grid,
+  .dz-product-list {
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
   }
   .dz-form-fields-grid {
     grid-template-columns: minmax(0, 1fr);
