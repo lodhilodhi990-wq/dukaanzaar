@@ -63,9 +63,15 @@ export default function AuthGate({ requiredRole = 'merchant', title = 'DukaanZaa
     }
     try {
       const token = await currentUser.getIdToken();
-      const res = await fetch(`/api/auth/verify?role=${encodeURIComponent(requiredRole)}`, {
+      let res = await fetch(`/api/auth/verify?role=${encodeURIComponent(requiredRole)}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
+      if (res.status >= 500) {
+        await new Promise((r) => setTimeout(r, 600));
+        res = await fetch(`/api/auth/verify?role=${encodeURIComponent(requiredRole)}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+      }
       if (!res.ok) {
         if (typeof window !== 'undefined') window.sessionStorage.removeItem(cacheKey);
         const body = await res.json().catch(() => ({}));
@@ -306,13 +312,22 @@ export default function AuthGate({ requiredRole = 'merchant', title = 'DukaanZaa
             Signed in as <strong>{user.email}</strong>.{' '}
             {accessDeniedReason || 'Only authorized accounts provisioned by DukaanZaar Super Admin in the SaaS Panel can access this portal.'}
           </p>
-          <button
-            type="button"
-            onClick={() => signOut(auth)}
-            style={{ marginTop: '1rem', padding: '0.75rem 1.5rem', backgroundColor: '#0f172a', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}
-          >
-            Sign Out &amp; Switch Account
-          </button>
+          <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap', marginTop: '1rem' }}>
+            <button
+              type="button"
+              onClick={() => verifyProvisionedAccess(user)}
+              style={{ padding: '0.75rem 1.25rem', backgroundColor: '#1d4ed8', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              🔄 Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => signOut(auth)}
+              style={{ padding: '0.75rem 1.5rem', backgroundColor: '#0f172a', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              Sign Out &amp; Switch Account
+            </button>
+          </div>
         </div>
       </div>
     );

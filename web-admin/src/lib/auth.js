@@ -160,16 +160,24 @@ export async function requireApiAuth(req, res, { allowedRoles = [] } = {}) {
 
   let dbUser = null;
   if (!isVerifiedSuperAdmin) {
-    try {
-      dbUser = await prisma.user.findFirst({
+    const queryUser = () =>
+      prisma.user.findFirst({
         where: {
           OR: [{ id: claims.sub }, ...(email ? [{ email }] : [])]
         },
         include: { tenant: true, supplier: true }
       });
-    } catch (err) {
-      res.status(503).json({ error: 'Database unavailable while verifying user permissions.' });
-      return null;
+    try {
+      dbUser = await queryUser();
+    } catch {
+      try {
+        await new Promise((r) => setTimeout(r, 250));
+        dbUser = await queryUser();
+      } catch (err) {
+        console.error('[auth] DB lookup failed:', err?.message || err);
+        res.status(503).json({ error: 'Database temporarily busy while verifying user permissions. Please retry.' });
+        return null;
+      }
     }
   }
 
