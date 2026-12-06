@@ -188,8 +188,10 @@ export async function requireApiAuth(req, res, { allowedRoles = [] } = {}) {
   }
 
   // Ensure email-matched user is verified and matches the provisioned Gmail
+  // (Admin/Owner-provisioned Email+Password accounts have sign_in_provider === 'password')
   if (!isVerifiedSuperAdmin && dbUser && dbUser.id !== claims.sub) {
-    if (claims.email_verified === false) {
+    const signInProvider = claims.firebase?.sign_in_provider || '';
+    if (claims.email_verified === false && signInProvider !== 'password') {
       res.status(403).json({ error: 'Forbidden: Email address is not verified.' });
       return null;
     }
