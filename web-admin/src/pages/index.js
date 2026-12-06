@@ -42,11 +42,14 @@ export default function LandingPage() {
             Fast Offline Billing, Smart Udhaar &amp; Multi-Branch POS on Android
           </h1>
           <p style={{ fontSize: '1.15rem', color: '#475569', margin: '0 auto 2rem', maxWidth: '760px', lineHeight: 1.7 }}>
-            Run your shop effortlessly with <strong>zero internet dependency</strong>. Supports Roman Urdu voice billing, product QR labels, 58/80mm Bluetooth thermal printing, split payments, and 7 tailored business modes.
+            Run your shop effortlessly with <strong>zero internet dependency</strong>. Supports Roman Urdu voice billing, product QR labels, 58/80mm Bluetooth thermal printing, split payments, and 25 business categories &amp; 175 shop types.
           </p>
           <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', flexWrap: 'wrap' }}>
             <Link href="/download" style={{ padding: '0.95rem 2rem', background: 'linear-gradient(135deg, #0644ce 0%, #1d4ed8 100%)', color: '#ffffff', borderRadius: '10px', textDecoration: 'none', fontWeight: 800, fontSize: '1.05rem', boxShadow: '0 10px 25px -5px rgba(6, 68, 206, 0.35)' }}>
               ⬇️ Install Android App (APK)
+            </Link>
+            <Link href="/pos" style={{ padding: '0.95rem 2rem', backgroundColor: '#0f172a', color: '#ffffff', borderRadius: '10px', textDecoration: 'none', fontWeight: 700, fontSize: '1.05rem' }}>
+              🖥️ Open Web POS
             </Link>
             <Link href="/pricing" style={{ padding: '0.95rem 2rem', backgroundColor: '#ffffff', color: '#0f172a', border: '1.5px solid #cbd5e1', borderRadius: '10px', textDecoration: 'none', fontWeight: 700, fontSize: '1.05rem' }}>
               View Plans &amp; Pricing
@@ -56,7 +59,7 @@ export default function LandingPage() {
           {/* Trust Stats Strip */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '1rem', marginTop: '3rem', background: '#ffffff', padding: '1.25rem', borderRadius: '14px', border: '1px solid #e2e8f0', boxShadow: '0 4px 12px rgba(15, 23, 42, 0.04)' }}>
             <div><div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0644ce' }}>100%</div><div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 600 }}>Offline Checkout</div></div>
-            <div><div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0644ce' }}>7 Modes</div><div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 600 }}>Industry Templates</div></div>
+            <div><div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0644ce' }}>25 &times; 175</div><div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 600 }}>Categories &amp; Shop Types</div></div>
             <div><div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0644ce' }}>58 / 80mm</div><div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 600 }}>Bluetooth Printers</div></div>
             <div><div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0644ce' }}>1.91 MB</div><div style={{ fontSize: '0.82rem', color: '#64748b', fontWeight: 600 }}>Lightweight Signed APK</div></div>
           </div>
