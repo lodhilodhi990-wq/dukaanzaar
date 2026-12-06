@@ -115,7 +115,7 @@ export async function connectWebSerialPrinter(baudRate = 9600) {
   return getUsbConnectionStatus();
 }
 
-export function buildEscPosReceiptBytes({ shopName = 'DukaanZaar POS', currency = 'PKR', receipt }) {
+export function buildEscPosReceiptBytes({ shopName = 'DukaanZaar POS', shopPhone = '', shopAddress = '', currency = 'PKR', receipt }) {
   const widthChars = getPaperWidthMm() === 58 ? 32 : 42;
   const line = '-'.repeat(widthChars);
   const padLR = (left, right) => {
@@ -125,15 +125,21 @@ export function buildEscPosReceiptBytes({ shopName = 'DukaanZaar POS', currency 
     return l.slice(0, Math.max(1, widthChars - r.length - 1)) + ' '.repeat(spaces) + r;
   };
 
+  const addr = shopAddress || receipt?.shopAddress || '';
+  const phone = shopPhone || receipt?.shopPhone || '';
   const lines = [
     '\x1B\x40', // ESC @ Initialize
     '\x1B\x61\x01', // Center
     '\x1B\x45\x01', // Bold ON
     `${shopName}\n`,
     '\x1B\x45\x00', // Bold OFF
+    addr ? `${addr}\n` : '',
+    phone ? `Tel: ${phone}\n` : '',
     `${new Date().toLocaleString()}\n`,
-    receipt?.id ? `Bill: ${receipt.id}\n` : '',
+    receipt?.id ? `Receipt #: ${receipt.id}\n` : '',
     '\x1B\x61\x00', // Left align
+    `${line}\n`,
+    `${padLR('Items', 'Price')}\n`,
     `${line}\n`
   ];
 
@@ -146,6 +152,10 @@ export function buildEscPosReceiptBytes({ shopName = 'DukaanZaar POS', currency 
   }
 
   lines.push(`${line}\n`);
+  const subVal = receipt?.subtotal != null ? Number(receipt.subtotal) : Number(receipt?.total || 0);
+  const discVal = Number(receipt?.discount || 0);
+  lines.push(`${padLR('Subtotal', `${currency} ${subVal.toLocaleString()}`)}\n`);
+  lines.push(`${padLR('Discount', discVal > 0 ? `-${currency} ${discVal.toLocaleString()}` : `${currency} 0`)}\n`);
   if (Number(receipt?.loyaltyRedeemed || 0) > 0) {
     lines.push(`${padLR('LOYALTY REDEEMED', `-${currency} ${Number(receipt.loyaltyRedeemed).toLocaleString()}`)}\n`);
   }
@@ -170,7 +180,7 @@ export function buildEscPosReceiptBytes({ shopName = 'DukaanZaar POS', currency 
   return encoder.encode(lines.join(''));
 }
 
-export function openBrowserThermalPrint({ shopName = 'DukaanZaar POS', currency = 'PKR', receipt }) {
+export function openBrowserThermalPrint({ shopName = 'DukaanZaar POS', shopPhone = '', shopAddress = '', currency = 'PKR', receipt }) {
   if (typeof window === 'undefined') return false;
   const mm = getPaperWidthMm();
   const win = window.open('', '_blank', 'width=380,height=640');
@@ -215,12 +225,17 @@ export function openBrowserThermalPrint({ shopName = 'DukaanZaar POS', currency 
 <body>
   <div class="center">
     <div style="font-size:15px;font-weight:800;">${esc(shopName)}</div>
+    ${(shopAddress || receipt?.shopAddress) ? `<div style="font-size:10px;">${esc(shopAddress || receipt?.shopAddress)}</div>` : ''}
+    ${(shopPhone || receipt?.shopPhone) ? `<div style="font-size:10px;">Tel: ${esc(shopPhone || receipt?.shopPhone)}</div>` : ''}
     <div style="font-size:10px;">${esc(new Date().toLocaleString())}</div>
-    ${receipt?.id ? `<div style="font-size:10px;">Bill #${esc(receipt.id)}</div>` : ''}
+    ${receipt?.id ? `<div style="font-size:10px;">Receipt #${esc(receipt.id)}</div>` : ''}
   </div>
   <div class="line"></div>
+  <div style="display:flex;justify-content:space-between;font-weight:800;font-size:11px;margin-bottom:4px;"><span>Items</span><span>Price</span></div>
   <table>${rows}</table>
   <div class="line"></div>
+  <div style="display:flex;justify-content:space-between;font-size:11px;"><span>Subtotal</span><span>${esc(currency)} ${Number(receipt?.subtotal ?? receipt?.total ?? 0).toLocaleString()}</span></div>
+  <div style="display:flex;justify-content:space-between;font-size:11px;"><span>Discount</span><span>${Number(receipt?.discount || 0) > 0 ? `-${esc(currency)} ${Number(receipt.discount).toLocaleString()}` : `${esc(currency)} 0`}</span></div>
   ${Number(receipt?.loyaltyRedeemed || 0) > 0 ? `<div style="display:flex;justify-content:space-between;font-size:11px;"><span>Loyalty Redeemed</span><span>-${esc(currency)} ${Number(receipt.loyaltyRedeemed).toLocaleString()}</span></div>` : ''}
   ${Number(receipt?.taxAmount || 0) > 0 ? `<div style="display:flex;justify-content:space-between;font-size:11px;"><span>${esc(receipt?.taxLabel || 'GST')}</span><span>${esc(currency)} ${Number(receipt.taxAmount).toLocaleString()}</span></div>` : ''}
   <div class="total"><span>TOTAL</span><span>${esc(currency)} ${Number(receipt?.total || 0).toLocaleString()}</span></div>
@@ -234,8 +249,8 @@ export function openBrowserThermalPrint({ shopName = 'DukaanZaar POS', currency 
   return true;
 }
 
-export async function printReceiptSmart({ shopName = 'DukaanZaar POS', currency = 'PKR', receipt }) {
-  const bytes = buildEscPosReceiptBytes({ shopName, currency, receipt });
+export async function printReceiptSmart({ shopName = 'DukaanZaar POS', shopPhone = '', shopAddress = '', currency = 'PKR', receipt }) {
+  const bytes = buildEscPosReceiptBytes({ shopName, shopPhone, shopAddress, currency, receipt });
 
   if (activeUsbDevice?.opened && activeUsbEndpointOut != null) {
     await activeUsbDevice.transferOut(activeUsbEndpointOut, bytes);
@@ -252,7 +267,7 @@ export async function printReceiptSmart({ shopName = 'DukaanZaar POS', currency 
     return { mode: 'WEBSERIAL' };
   }
 
-  const opened = openBrowserThermalPrint({ shopName, currency, receipt });
+  const opened = openBrowserThermalPrint({ shopName, shopPhone, shopAddress, currency, receipt });
   if (!opened) {
     throw new Error('Pop-up blocked. Please allow pop-ups for browser USB printing.');
   }

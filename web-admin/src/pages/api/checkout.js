@@ -205,14 +205,21 @@ export default async function handler(req, res) {
         throw Object.assign(new Error(`Paid amount (${tenderSum}) is less than total (${finalTotal})`), { statusCode: 400 });
       }
 
+      const maxSale = await tx.sale.aggregate({
+        where: { tenantId },
+        _max: { localSaleId: true }
+      });
+      const nextSerial = Math.max(1000, Number(maxSale._max?.localSaleId || 1000)) + 1;
+
       const receiptText = receiptNote ||
-        `Bill #${finalOpId.slice(-6).toUpperCase()} | ${resolvedItems.map((i) => `${i.productName} x${i.quantity}=${i.amount}`).join(', ')} | Total: ${finalTotal}`;
+        `Bill #INV-${nextSerial} | ${resolvedItems.map((i) => `${i.productName} x${i.quantity}=${i.amount}`).join(', ')} | Discount: ${discountAmount} | Total: ${finalTotal}`;
 
       const sale = await tx.sale.create({
         data: {
           tenantId,
           branchId,
           operationId: finalOpId,
+          localSaleId: nextSerial,
           total: finalTotal,
           cost: totalCost,
           taxAmount,
@@ -295,6 +302,7 @@ export default async function handler(req, res) {
       return {
         ok: true,
         sale,
+        serialNumber: nextSerial,
         taxAmount,
         taxLabel: tenant?.taxLabel || 'GST',
         loyaltyRedeemed,

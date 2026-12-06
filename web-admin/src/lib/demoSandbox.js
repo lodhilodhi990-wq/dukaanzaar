@@ -23,12 +23,13 @@ export async function resetDemoSandbox(prisma) {
   await prisma.tenant.upsert({
     where: { id: DEMO_TENANT_ID },
     update: {
-      name: 'DukaanZaar Demo Mart (Auto-Reset 4h)',
+      name: 'Al-Noor Super Mart',
       status: 'ACTIVE',
       plan: 'TRIAL',
       ownerName: 'Demo Shopkeeper',
       ownerEmail: DEMO_EMAIL,
-      city: 'Lahore',
+      whatsapp: '0300-1234567',
+      city: 'Shop #12, Main Boulevard, Model Town, Lahore',
       businessCategoryId: 'CAT-01',
       businessTypeId: 'BT-001',
       enabledModules: ['REPAIR', 'KOT', 'EXPIRY', 'BARCODE'],
@@ -37,7 +38,7 @@ export async function resetDemoSandbox(prisma) {
     },
     create: {
       id: DEMO_TENANT_ID,
-      name: 'DukaanZaar Demo Mart (Auto-Reset 4h)',
+      name: 'Al-Noor Super Mart',
       status: 'ACTIVE',
       plan: 'TRIAL',
       mode: 'GENERAL',
@@ -46,7 +47,8 @@ export async function resetDemoSandbox(prisma) {
       maxDevices: 5,
       ownerName: 'Demo Shopkeeper',
       ownerEmail: DEMO_EMAIL,
-      city: 'Lahore',
+      whatsapp: '0300-1234567',
+      city: 'Shop #12, Main Boulevard, Model Town, Lahore',
       businessCategoryId: 'CAT-01',
       businessTypeId: 'BT-001',
       enabledModules: ['REPAIR', 'KOT', 'EXPIRY', 'BARCODE'],
@@ -58,7 +60,13 @@ export async function resetDemoSandbox(prisma) {
   let mainBranch = await prisma.branch.findFirst({ where: { tenantId: DEMO_TENANT_ID } });
   if (!mainBranch) {
     mainBranch = await prisma.branch.create({
-      data: { tenantId: DEMO_TENANT_ID, name: 'Main Demo Counter', address: 'Model Town, Lahore', active: true }
+      data: {
+        tenantId: DEMO_TENANT_ID,
+        name: 'Main Counter',
+        address: 'Shop #12, Main Boulevard, Model Town, Lahore',
+        phone: '0300-1234567',
+        active: true
+      }
     });
   }
 

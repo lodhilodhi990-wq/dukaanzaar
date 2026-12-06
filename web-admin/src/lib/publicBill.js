@@ -14,7 +14,7 @@ export async function loadPublicBill(id, token) {
   try {
     const sale = await prisma.sale.findUnique({
       where: { id: String(id) },
-      include: { tenant: true, items: true }
+      include: { tenant: true, branch: true, items: true }
     });
 
     if (!sale) {
@@ -27,12 +27,26 @@ export async function loadPublicBill(id, token) {
       };
     }
 
+    const subtotal = sale.items.reduce((sum, i) => sum + Number(i.amount || 0), 0);
+    const discount = Math.max(
+      0,
+      subtotal + Number(sale.taxAmount || 0) - Number(sale.loyaltyRedeemed || 0) - Number(sale.total || 0)
+    );
+
     return {
       props: {
         bill: {
-          saleId: sale.localSaleId ? `#${sale.localSaleId}` : sale.id,
+          saleId: sale.localSaleId ? `INV-${sale.localSaleId}` : `INV-${sale.id.slice(0, 8).toUpperCase()}`,
           shopName: sale.tenant?.name || 'DukaanZaar POS',
+          shopPhone: sale.branch?.phone || sale.tenant?.whatsapp || '',
+          shopAddress: sale.branch?.address || sale.tenant?.city || '',
+          currency: sale.tenant?.currency || 'PKR',
           createdAt: sale.createdAt.getTime(),
+          subtotal,
+          discount,
+          taxAmount: sale.taxAmount || 0,
+          taxLabel: sale.tenant?.taxLabel || 'GST',
+          loyaltyRedeemed: sale.loyaltyRedeemed || 0,
           total: sale.total,
           items: sale.items.map((i) => ({
             productName: i.productName,

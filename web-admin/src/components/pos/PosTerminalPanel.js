@@ -276,12 +276,16 @@ export default function PosTerminalPanel({
       if (isOnline) {
         const res = await apiFetch('/api/checkout', { method: 'POST', body: payload });
         receiptObj = {
-          id: res.sale?.id,
+          id: res.serialNumber ? `INV-${res.serialNumber}` : res.sale?.id,
+          subtotal,
+          discount: Number(currentBill.discount || 0),
           total: grandTotal,
           taxAmount: res.taxAmount ?? taxAmount,
           taxLabel: res.taxLabel || shop?.taxLabel || 'GST',
           loyaltyRedeemed: res.loyaltyRedeemed ?? loyaltyDiscount,
           loyaltyEarned: res.loyaltyEarned ?? 0,
+          shopPhone: shop?.whatsapp || '',
+          shopAddress: shop?.city || '',
           items: currentBill.items,
           url: res.publicBillUrl,
           offline: false
@@ -298,7 +302,13 @@ export default function PosTerminalPanel({
         notify(`Saved Offline (${opId}). Will auto-sync on reconnect.`, 'success');
       }
       if (receiptObj && getAutoPrintEnabled()) {
-        printReceiptSmart({ shopName: shop?.name || 'DukaanZaar POS', currency: shop?.currency || 'PKR', receipt: receiptObj }).catch(() => {});
+        printReceiptSmart({
+          shopName: shop?.name || 'DukaanZaar POS',
+          shopPhone: shop?.whatsapp || '',
+          shopAddress: shop?.city || '',
+          currency: shop?.currency || 'PKR',
+          receipt: receiptObj
+        }).catch(() => {});
       }
       setCashReceived('');
       updateCurrentBill((b) => ({ ...b, items: [], discount: 0, useLoyalty: false, note: '' }));
@@ -727,7 +737,13 @@ export default function PosTerminalPanel({
                   type="button"
                   onClick={async () => {
                     try {
-                      const res = await printReceiptSmart({ shopName: shop?.name || 'DukaanZaar POS', currency: shop?.currency || 'PKR', receipt: lastReceipt });
+                      const res = await printReceiptSmart({
+                        shopName: shop?.name || 'DukaanZaar POS',
+                        shopPhone: shop?.whatsapp || '',
+                        shopAddress: shop?.city || '',
+                        currency: shop?.currency || 'PKR',
+                        receipt: lastReceipt
+                      });
                       notify(`Printed via ${res.mode === 'BROWSER_PRINT' ? 'USB/Browser Thermal Print' : res.mode}`, 'success');
                     } catch (err) {
                       notify(err.message || 'Print failed', 'danger');
