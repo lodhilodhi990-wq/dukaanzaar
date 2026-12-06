@@ -12,10 +12,10 @@ html, body {
 
 .dz-app-shell {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
   width: 100%;
   max-width: 100vw;
-  overflow-x: hidden;
+  overflow: hidden;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -70,7 +70,8 @@ html, body {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
 }
 
 .dz-topbar {
@@ -84,9 +85,13 @@ html, body {
 }
 
 .dz-content-body {
-  padding: 12px 14px 28px;
+  padding: 12px 14px 14px;
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 /* POS Counter Split: Region B (Product Workspace 65-68%) + Region C (Checkout Panel 32-35%) */
@@ -94,8 +99,10 @@ html, body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(300px, 32%, 390px);
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
+  flex: 1;
   min-width: 0;
+  min-height: 0;
 }
 
 .dz-product-workspace {
@@ -103,6 +110,8 @@ html, body {
   flex-direction: column;
   gap: 10px;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* Search & Scanner Toolbar */
@@ -150,7 +159,8 @@ html, body {
   grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
   gap: 10px;
   min-width: 0;
-  max-height: calc(100vh - 235px);
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding-right: 4px;
   align-content: start;
@@ -161,7 +171,8 @@ html, body {
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  max-height: calc(100vh - 235px);
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -174,9 +185,10 @@ html, body {
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  max-height: calc(100vh - 90px);
-  position: sticky;
-  top: 10px;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
 }
 
 .dz-cart-scroll {
@@ -215,11 +227,22 @@ html, body {
 }
 
 @media (max-width: 920px) {
+  .dz-app-shell,
+  .dz-main-column {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+  .dz-content-body,
+  .dz-product-workspace {
+    overflow: visible;
+  }
   .dz-pos-workspace {
     grid-template-columns: minmax(0, 1fr);
   }
   .dz-checkout-panel {
     position: static;
+    height: auto;
     max-height: none;
   }
   .dz-product-grid,
