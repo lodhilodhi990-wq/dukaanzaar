@@ -57,6 +57,16 @@ export default function BackofficeAiSettingsPanel({
   const [taxForm, setTaxForm] = useState({ taxRatePercent: 0, taxLabel: 'GST', loyaltyRatePkrPerPoint: 100 });
   const [transferForm, setTransferForm] = useState({ variantId: '', fromBranchId: '', toBranchId: '', quantity: 1 });
   const [offlineQueue, setOfflineQueue] = useState([]);
+  const [returnMode, setReturnMode] = useState('RETURN'); // 'RETURN' | 'EXCHANGE'
+  const [returnForm, setReturnForm] = useState({
+    saleId: '',
+    returnVariantId: '',
+    returnQty: 1,
+    exchangeVariantId: '',
+    exchangeQty: 1,
+    totalRefund: '',
+    reason: ''
+  });
 
   useEffect(() => {
     if (shop?.businessCategoryId) setSelCatId(shop.businessCategoryId);
@@ -132,12 +142,47 @@ export default function BackofficeAiSettingsPanel({
             ))}
           </div>
           <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 16 }}>
-            <h3 style={{ marginTop: 0 }}>Low Stock & Expiry Monitor</h3>
-            {(r.lowStockItems || []).slice(0, 8).map((i) => (
-              <div key={i.productId} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: `1px solid ${theme.border}`, fontSize: 13 }}>
-                <span>{i.name}</span><strong style={{ color: theme.danger }}>Left: {i.qty}</strong>
-              </div>
-            ))}
+            <h3 style={{ marginTop: 0 }}>📦 Low Stock &amp; Out-of-Stock Monitor</h3>
+            {(products || [])
+              .filter((p) => !p.archived && Number(p.variants?.[0]?.quantity ?? 0) <= Number(p.lowStockLimit ?? 5))
+              .slice(0, 8)
+              .map((p) => {
+                const qty = Number(p.variants?.[0]?.quantity ?? 0);
+                return (
+                  <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: `1px solid ${theme.border}`, fontSize: 13 }}>
+                    <span>{p.name}</span>
+                    <strong style={{ color: qty === 0 ? theme.danger : '#d97706' }}>{qty === 0 ? 'OUT OF STOCK (0)' : `Left: ${qty}`}</strong>
+                  </div>
+                );
+              })}
+            {(r.lowStockItems || []).length === 0 && (
+              <div style={{ fontSize: 12, color: theme.success }}>All inventory items are well stocked.</div>
+            )}
+          </div>
+        </div>
+
+        <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 16 }}>
+          <h3 style={{ marginTop: 0 }}>🧾 Recent Sales History (Bill-by-Bill &amp; Profit)</h3>
+          <div style={{ overflowX: 'auto' }}>
+            {(overview?.sales || []).slice(0, 15).map((s) => {
+              const profit = Number(s.total || 0) - Number(s.taxAmount || 0) - Number(s.cost || 0);
+              return (
+                <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: `1px solid ${theme.border}`, fontSize: 13, flexWrap: 'wrap' }}>
+                  <div>
+                    <strong>{s.localSaleId ? `INV-${s.localSaleId}` : `BILL-${s.id.slice(0, 6).toUpperCase()}`}</strong>
+                    <span style={{ color: theme.muted, marginLeft: 8 }}>{new Date(s.createdAt).toLocaleString()}</span>
+                    <div style={{ fontSize: 11, color: theme.muted }}>{s.receipt || `${(s.items || []).length} item(s)`}</div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <strong>PKR {Number(s.total || 0).toLocaleString()}</strong>
+                    <div style={{ fontSize: 11, color: profit >= 0 ? theme.success : theme.danger }}>Profit: PKR {profit.toLocaleString()}</div>
+                  </div>
+                </div>
+              );
+            })}
+            {(overview?.sales || []).length === 0 && (
+              <div style={{ fontSize: 12, color: theme.muted }}>No completed sales recorded yet.</div>
+            )}
           </div>
         </div>
 
@@ -759,7 +804,126 @@ export default function BackofficeAiSettingsPanel({
           <div style={{ fontSize: 13, color: theme.muted }}>Manage Purchase Orders & linked Supplier accounts cleanly below or in Merchant ERP. Active Suppliers: {suppliers.length}.</div>
         )}
         {activeTab === 'returns' && (
-          <div style={{ fontSize: 13, color: theme.muted }}>Recent completed sales are listed on the right for return review.</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                onClick={() => setReturnMode('RETURN')}
+                style={{ flex: 1, padding: 8, borderRadius: 8, border: 'none', background: returnMode === 'RETURN' ? theme.primary : theme.surfaceAlt, color: returnMode === 'RETURN' ? '#fff' : theme.text, fontWeight: 700, cursor: 'pointer' }}
+              >
+                ↩️ Return / Refund
+              </button>
+              <button
+                type="button"
+                onClick={() => setReturnMode('EXCHANGE')}
+                style={{ flex: 1, padding: 8, borderRadius: 8, border: 'none', background: returnMode === 'EXCHANGE' ? theme.primary : theme.surfaceAlt, color: returnMode === 'EXCHANGE' ? '#fff' : theme.text, fontWeight: 700, cursor: 'pointer' }}
+              >
+                🔄 Exchange (Badli)
+              </button>
+            </div>
+            <select
+              value={returnForm.saleId}
+              onChange={(e) => setReturnForm({ ...returnForm, saleId: e.target.value })}
+              style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }}
+            >
+              <option value="">Select Bill / Receipt #...</option>
+              {sales.slice(0, 30).map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.localSaleId ? `INV-${s.localSaleId}` : s.id.slice(0, 8)} • PKR {s.total} ({new Date(s.createdAt).toLocaleDateString()})
+                </option>
+              ))}
+            </select>
+            <select
+              value={returnForm.returnVariantId}
+              onChange={(e) => setReturnForm({ ...returnForm, returnVariantId: e.target.value })}
+              style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }}
+            >
+              <option value="">Returned Item (Restock +Qty)...</option>
+              {(products || []).flatMap((p) => (p.variants || []).map((v) => (
+                <option key={v.id} value={v.id}>{p.name} (PKR {v.price})</option>
+              )))}
+            </select>
+            {returnMode === 'RETURN' ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                <input
+                  type="number"
+                  min="1"
+                  placeholder="Return Qty"
+                  value={returnForm.returnQty}
+                  onChange={(e) => setReturnForm({ ...returnForm, returnQty: Number(e.target.value || 1) })}
+                  style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}` }}
+                />
+                <input
+                  type="number"
+                  min="1"
+                  placeholder="Refund PKR"
+                  value={returnForm.totalRefund}
+                  onChange={(e) => setReturnForm({ ...returnForm, totalRefund: e.target.value })}
+                  style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}` }}
+                />
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <select
+                  value={returnForm.exchangeVariantId}
+                  onChange={(e) => setReturnForm({ ...returnForm, exchangeVariantId: e.target.value })}
+                  style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }}
+                >
+                  <option value="">Replacement Item (Issue New)...</option>
+                  {(products || []).flatMap((p) => (p.variants || []).map((v) => (
+                    <option key={v.id} value={v.id}>{p.name} (PKR {v.price} • Stock: {v.quantity})</option>
+                  )))}
+                </select>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  <input type="number" min="1" placeholder="Return Qty" value={returnForm.returnQty} onChange={(e) => setReturnForm({ ...returnForm, returnQty: Number(e.target.value || 1) })} style={{ padding: 8, borderRadius: 8, border: `1px solid ${theme.border}` }} />
+                  <input type="number" min="1" placeholder="New Item Qty" value={returnForm.exchangeQty} onChange={(e) => setReturnForm({ ...returnForm, exchangeQty: Number(e.target.value || 1) })} style={{ padding: 8, borderRadius: 8, border: `1px solid ${theme.border}` }} />
+                </div>
+              </div>
+            )}
+            <input
+              placeholder="Reason (e.g. Defective / Size exchange)"
+              value={returnForm.reason}
+              onChange={(e) => setReturnForm({ ...returnForm, reason: e.target.value })}
+              style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}` }}
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  if (returnMode === 'RETURN') {
+                    await submitMerchantAction('RECORD_RETURN', {
+                      saleId: returnForm.saleId,
+                      totalRefund: Number(returnForm.totalRefund || 0),
+                      restockVariantId: returnForm.returnVariantId || null,
+                      restockQty: Number(returnForm.returnQty || 1),
+                      reason: returnForm.reason || 'Customer return'
+                    });
+                  } else {
+                    const r = await apiFetch('/api/merchant/actions', {
+                      method: 'POST',
+                      body: { action: 'PROCESS_EXCHANGE', data: returnForm }
+                    });
+                    const diff = Number(r.result?.differencePkr || 0);
+                    notify(
+                      diff > 0
+                        ? `Exchange done! Collect extra PKR ${diff.toLocaleString()}`
+                        : diff < 0
+                        ? `Exchange done! Refund PKR ${Math.abs(diff).toLocaleString()}`
+                        : 'Even Exchange completed (PKR 0 difference)!',
+                      'success'
+                    );
+                    onReloadAll();
+                  }
+                  setReturnForm({ saleId: '', returnVariantId: '', returnQty: 1, exchangeVariantId: '', exchangeQty: 1, totalRefund: '', reason: '' });
+                } catch (err) {
+                  notify(err.message || 'Return/Exchange failed', 'danger');
+                }
+              }}
+              style={{ padding: 10, borderRadius: 8, border: 'none', background: theme.success, color: '#fff', fontWeight: 800, cursor: 'pointer' }}
+            >
+              {returnMode === 'RETURN' ? '✓ Process Return & Restock' : '✓ Process Exchange (Badli)'}
+            </button>
+          </div>
         )}
       </div>
 
@@ -782,8 +946,12 @@ export default function BackofficeAiSettingsPanel({
           </div>
         ))}
         {activeTab === 'returns' && sales.slice(0, 20).map((s) => (
-          <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: `1px solid ${theme.border}` }}>
-            <span>Sale {s.id.slice(0, 8)} • {new Date(s.createdAt).toLocaleString()}</span><strong>PKR {s.total}</strong>
+          <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: `1px solid ${theme.border}`, fontSize: 13 }}>
+            <div>
+              <strong>{s.localSaleId ? `INV-${s.localSaleId}` : `BILL-${s.id.slice(0, 6).toUpperCase()}`}</strong> • {new Date(s.createdAt).toLocaleString()}
+              <div style={{ fontSize: 11, color: theme.muted }}>{s.receipt || ''}</div>
+            </div>
+            <strong>PKR {s.total}</strong>
           </div>
         ))}
       </div>

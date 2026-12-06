@@ -352,6 +352,32 @@ export default async function handler(req, res) {
         if (totalRefund <= 0 || totalRefund > sale.total) {
           throw Object.assign(new Error('Invalid refund amount'), { statusCode: 400 });
         }
+
+        if (data.restockVariantId) {
+          const restockQty = Math.max(1, Math.round(Number(data.restockQty || 1)));
+          const variant = await tx.variant.findFirst({
+            where: { id: String(data.restockVariantId), product: { tenantId } }
+          });
+          if (variant) {
+            const updatedVar = await tx.variant.update({
+              where: { id: variant.id },
+              data: { quantity: { increment: restockQty }, version: { increment: 1 } }
+            });
+            await tx.stockMovement.create({
+              data: {
+                tenantId,
+                variantId: variant.id,
+                movementType: 'RETURN',
+                delta: restockQty,
+                balanceAfter: updatedVar.quantity,
+                referenceId: sale.id,
+                actor: authCtx.email || 'cashier',
+                note: String(data.reason || 'Customer return restock')
+              }
+            });
+          }
+        }
+
         return tx.saleReturn.create({
           data: {
             tenantId,
@@ -362,6 +388,80 @@ export default async function handler(req, res) {
             ownerApproved: true
           }
         });
+      }
+
+      if (action === 'PROCESS_EXCHANGE') {
+        const sale = await tx.sale.findFirst({ where: { id: String(data.saleId), tenantId } });
+        if (!sale) throw Object.assign(new Error('Original sale not found for exchange'), { statusCode: 404 });
+
+        const returnVariantId = String(data.returnVariantId || '');
+        const exchangeVariantId = String(data.exchangeVariantId || '');
+        const returnQty = Math.max(1, Math.round(Number(data.returnQty || 1)));
+        const exchangeQty = Math.max(1, Math.round(Number(data.exchangeQty || 1)));
+        if (!returnVariantId || !exchangeVariantId) {
+          throw Object.assign(new Error('Select both returned item and replacement item.'), { statusCode: 400 });
+        }
+
+        const [retVar, exVar] = await Promise.all([
+          tx.variant.findFirst({ where: { id: returnVariantId, product: { tenantId } }, include: { product: true } }),
+          tx.variant.findFirst({ where: { id: exchangeVariantId, product: { tenantId } }, include: { product: true } })
+        ]);
+        if (!retVar || !exVar) {
+          throw Object.assign(new Error('Selected item not found in shop inventory.'), { statusCode: 404 });
+        }
+        if (exVar.quantity < exchangeQty) {
+          throw Object.assign(new Error(`Insufficient replacement stock for "${exVar.product.name}".`), { statusCode: 409 });
+        }
+
+        const updatedRet = await tx.variant.update({
+          where: { id: retVar.id },
+          data: { quantity: { increment: returnQty }, version: { increment: 1 } }
+        });
+        const updatedEx = await tx.variant.update({
+          where: { id: exVar.id },
+          data: { quantity: { decrement: exchangeQty }, version: { increment: 1 } }
+        });
+
+        await tx.stockMovement.createMany({
+          data: [
+            {
+              tenantId,
+              variantId: retVar.id,
+              movementType: 'RETURN',
+              delta: returnQty,
+              balanceAfter: updatedRet.quantity,
+              referenceId: sale.id,
+              actor: authCtx.email || 'cashier',
+              note: `Exchange returned: ${retVar.product.name} x${returnQty}`
+            },
+            {
+              tenantId,
+              variantId: exVar.id,
+              movementType: 'SALE',
+              delta: -exchangeQty,
+              balanceAfter: updatedEx.quantity,
+              referenceId: sale.id,
+              actor: authCtx.email || 'cashier',
+              note: `Exchange issued: ${exVar.product.name} x${exchangeQty}`
+            }
+          ]
+        });
+
+        const retVal = Number(retVar.price || 0) * returnQty;
+        const exVal = Number(exVar.price || 0) * exchangeQty;
+        const diff = exVal - retVal;
+        const retRecord = await tx.saleReturn.create({
+          data: {
+            tenantId,
+            saleId: sale.id,
+            returnAttemptId: `EXC-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+            reason: `EXCHANGE: ${retVar.product.name} x${returnQty} -> ${exVar.product.name} x${exchangeQty} (Diff: PKR ${diff}) | ${data.reason || ''}`,
+            totalRefund: diff < 0 ? Math.abs(diff) : 0,
+            ownerApproved: true
+          }
+        });
+
+        return { exchange: retRecord, differencePkr: diff, returnedItem: retVar.product.name, issuedItem: exVar.product.name };
       }
 
       if (action === 'REVOKE_RECEIPT') {
