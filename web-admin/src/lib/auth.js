@@ -160,23 +160,39 @@ export async function requireApiAuth(req, res, { allowedRoles = [] } = {}) {
 
   let dbUser = null;
   if (!isVerifiedSuperAdmin) {
-    const queryUser = () =>
-      prisma.user.findFirst({
-        where: {
-          OR: [{ id: claims.sub }, ...(email ? [{ email }] : [])]
-        },
-        include: { tenant: true, supplier: true }
-      });
-    try {
-      dbUser = await queryUser();
-    } catch {
-      try {
-        await new Promise((r) => setTimeout(r, 250));
-        dbUser = await queryUser();
-      } catch (err) {
-        console.error('[auth] DB lookup failed:', err?.message || err);
+    const cacheKey = `${claims.sub || ''}:${email}`;
+    const cacheMap = (globalThis.__dzAuthUserCache = globalThis.__dzAuthUserCache || new Map());
+    const cached = process.env.NODE_ENV === 'production' ? cacheMap.get(cacheKey) : null;
+    if (cached && Date.now() - cached.ts < 15000) {
+      dbUser = cached.user;
+    } else {
+      const queryUser = () =>
+        prisma.user.findFirst({
+          where: {
+            OR: [{ id: claims.sub }, ...(email ? [{ email }] : [])]
+          },
+          include: { tenant: true, supplier: true }
+        });
+
+      let lastErr = null;
+      for (const waitMs of [0, 200, 500]) {
+        if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
+        try {
+          dbUser = await queryUser();
+          lastErr = null;
+          break;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      if (lastErr) {
+        console.error('[auth] DB lookup failed after retries:', lastErr?.message || lastErr);
         res.status(503).json({ error: 'Database temporarily busy while verifying user permissions. Please retry.' });
         return null;
+      }
+      if (process.env.NODE_ENV === 'production' && dbUser) {
+        if (cacheMap.size > 500) cacheMap.clear();
+        cacheMap.set(cacheKey, { user: dbUser, ts: Date.now() });
       }
     }
   }

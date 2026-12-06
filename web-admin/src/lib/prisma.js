@@ -3,15 +3,37 @@ const { PrismaClient } = prismaPkg;
 
 const globalForPrisma = globalThis;
 
+function buildDatasourceUrl() {
+  const raw = process.env.DATABASE_URL;
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    if (u.hostname.includes('pooler.supabase.com')) {
+      if (u.port === '5432' || !u.port) {
+        u.port = '6543';
+      }
+      if (!u.searchParams.has('connection_limit')) u.searchParams.set('connection_limit', '1');
+      if (!u.searchParams.has('pool_timeout')) u.searchParams.set('pool_timeout', '20');
+      if (u.port === '6543' && !u.searchParams.has('pgbouncer')) {
+        u.searchParams.set('pgbouncer', 'true');
+      }
+    }
+    return u.toString();
+  } catch {
+    return raw;
+  }
+}
+
+const resolvedDbUrl = buildDatasourceUrl();
+
 export const prisma =
   globalForPrisma.__dukaanzaarPrisma ||
   new PrismaClient({
+    ...(resolvedDbUrl ? { datasources: { db: { url: resolvedDbUrl } } } : {}),
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error']
   });
 
-if (process.env.NODE_ENV !== 'production') {
-  globalForPrisma.__dukaanzaarPrisma = prisma;
-}
+globalForPrisma.__dukaanzaarPrisma = prisma;
 
 /**
  * Executes a Prisma callback inside a transaction with PostgreSQL RLS session context

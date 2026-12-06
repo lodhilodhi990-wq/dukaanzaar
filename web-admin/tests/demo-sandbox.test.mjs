@@ -37,8 +37,8 @@ test('POST /api/demo/reset rejects unauthenticated (401) and real-shop owners (4
   await resetHandler(unauth.req, unauth.res);
   assert.equal(unauth.out.statusCode, 401);
 
-  const origFindUnique = prisma.user.findUnique;
-  prisma.user.findUnique = async () => ({ id: 'u-real', email: 'real@shop.pk', role: 'OWNER', tenantId: 'REAL-SHOP-123', active: true });
+  const origFindFirst = prisma.user.findFirst;
+  prisma.user.findFirst = async () => ({ id: 'u-real', email: 'real@shop.pk', role: 'OWNER', tenantId: 'REAL-SHOP-123', active: true });
   try {
     const tok = signTestJwt({ uid: 'u-real', email: 'real@shop.pk', role: 'OWNER', tenantId: 'REAL-SHOP-123' });
     const res = mockReqRes({ method: 'POST', headers: { authorization: `Bearer ${tok}` } });
@@ -46,6 +46,6 @@ test('POST /api/demo/reset rejects unauthenticated (401) and real-shop owners (4
     assert.equal(res.out.statusCode, 403);
     assert.notEqual('REAL-SHOP-123', DEMO_TENANT_ID);
   } finally {
-    prisma.user.findUnique = origFindUnique;
+    prisma.user.findFirst = origFindFirst;
   }
 });

@@ -33,8 +33,8 @@ test('Enterprise API enforces 401 unauthenticated and 403 CASHIER RBAC on POST',
   await enterpriseHandler(unauth.req, unauth.res);
   assert.equal(unauth.out.statusCode, 401);
 
-  const origFindUnique = prisma.user.findUnique;
-  prisma.user.findUnique = async () => ({ id: 'u-cash', email: 'cashier@shop.test', role: 'CASHIER', tenantId: 't-1', active: true });
+  const origFindFirst = prisma.user.findFirst;
+  prisma.user.findFirst = async () => ({ id: 'u-cash', email: 'cashier@shop.test', role: 'CASHIER', tenantId: 't-1', active: true });
   try {
     const cashierToken = signTestJwt({ uid: 'u-cash', email: 'cashier@shop.test', role: 'CASHIER', tenantId: 't-1' });
     const cashierPost = mockReqRes({
@@ -45,7 +45,7 @@ test('Enterprise API enforces 401 unauthenticated and 403 CASHIER RBAC on POST',
     await enterpriseHandler(cashierPost.req, cashierPost.res);
     assert.equal(cashierPost.out.statusCode, 403);
   } finally {
-    prisma.user.findUnique = origFindUnique;
+    prisma.user.findFirst = origFindFirst;
   }
 });
 
