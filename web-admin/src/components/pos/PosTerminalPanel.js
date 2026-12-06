@@ -288,7 +288,8 @@ export default function PosTerminalPanel({
         };
         setLastReceipt(receiptObj);
         notify(`Bill completed! ${shop?.currency || 'PKR'} ${grandTotal.toLocaleString()}`, 'success');
-        await onReloadAll();
+        // Refresh inventory/reports in background so counter is instantly ready for next customer
+        Promise.resolve(onReloadAll()).catch(() => {});
       } else {
         await enqueueOfflineOperation('SALE', '/api/checkout', 'POST', payload);
         receiptObj = { id: opId, total: grandTotal, taxAmount, taxLabel: shop?.taxLabel || 'GST', items: currentBill.items, offline: true };

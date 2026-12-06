@@ -60,6 +60,24 @@ export default async function handler(req, res) {
       const resolvedItems = [];
       const now = new Date();
 
+      // Batch-fetch all requested inventory variants in 1 query (instead of N sequential round-trips)
+      const variantIds = [
+        ...new Set(
+          items
+            .filter((it) => it.variantId && !it.isService)
+            .map((it) => String(it.variantId))
+        )
+      ];
+      const fetchedVariants = variantIds.length > 0
+        ? await tx.variant.findMany({
+            where: { id: { in: variantIds }, product: { tenantId } },
+            include: { product: true }
+          })
+        : [];
+      const variantMap = new Map(fetchedVariants.map((v) => [v.id, v]));
+      const stockMovementsToCreate = [];
+      const stockUpdates = [];
+
       for (const rawItem of items) {
         const qty = Math.max(1, Math.round(Number(rawItem.qty || 1)));
         const basis = Math.max(1, Math.round(Number(rawItem.basis || 1)));
@@ -69,15 +87,11 @@ export default async function handler(req, res) {
         let productId = rawItem.productId || null;
 
         if (rawItem.variantId && !rawItem.isService) {
-          const variant = await tx.variant.findFirst({
-            where: { id: String(rawItem.variantId), product: { tenantId } },
-            include: { product: true }
-          });
+          const variant = variantMap.get(String(rawItem.variantId));
           if (!variant) {
             throw Object.assign(new Error(`Item "${name}" not found in shop inventory`), { statusCode: 404 });
           }
 
-          // Pharmacy expiry guard
           if (!allowExpiredOverride && variant.expiryDate && new Date(variant.expiryDate) < now) {
             throw Object.assign(
               new Error(`Blocked expired batch: "${variant.product.name}" expired on ${new Date(variant.expiryDate).toISOString().slice(0, 10)}`),
@@ -92,28 +106,18 @@ export default async function handler(req, res) {
             );
           }
 
-          // Atomic decrement with non-negative guard in PostgreSQL
-          const updatedCount = await tx.variant.updateMany({
-            where: { id: variant.id, quantity: { gte: qty } },
-            data: { quantity: { decrement: qty }, version: { increment: 1 } }
-          });
-          if (updatedCount.count === 0) {
-            throw Object.assign(new Error(`Concurrent stock conflict on "${variant.product.name}". Retry checkout.`), { statusCode: 409 });
-          }
-
-          const afterVar = await tx.variant.findUnique({ where: { id: variant.id } });
-          await tx.stockMovement.create({
-            data: {
-              tenantId,
-              branchId,
-              variantId: variant.id,
-              movementType: 'SALE',
-              delta: -qty,
-              balanceAfter: afterVar.quantity,
-              referenceId: finalOpId,
-              actor: authCtx.email || 'cashier',
-              note: 'Web POS atomic checkout'
-            }
+          variant.quantity -= qty; // track running balance across duplicate lines
+          stockUpdates.push({ variantId: variant.id, productName: variant.product.name, qty });
+          stockMovementsToCreate.push({
+            tenantId,
+            branchId,
+            variantId: variant.id,
+            movementType: 'SALE',
+            delta: -qty,
+            balanceAfter: variant.quantity,
+            referenceId: finalOpId,
+            actor: authCtx.email || 'cashier',
+            note: 'Web POS atomic checkout'
           });
 
           if (rawItem.serialNumber) {
@@ -143,6 +147,26 @@ export default async function handler(req, res) {
           cost: unitCost,
           amount: lineAmount
         });
+      }
+
+      // Execute atomic stock decrements in parallel + batch StockMovement insert
+      if (stockUpdates.length > 0) {
+        const updateResults = await Promise.all(
+          stockUpdates.map((u) =>
+            tx.variant.updateMany({
+              where: { id: u.variantId, quantity: { gte: u.qty } },
+              data: { quantity: { decrement: u.qty }, version: { increment: 1 } }
+            })
+          )
+        );
+        const failedIdx = updateResults.findIndex((r) => r.count === 0);
+        if (failedIdx !== -1) {
+          throw Object.assign(
+            new Error(`Concurrent stock conflict on "${stockUpdates[failedIdx].productName}". Retry checkout.`),
+            { statusCode: 409 }
+          );
+        }
+        await tx.stockMovement.createMany({ data: stockMovementsToCreate });
       }
 
       const discountAmount = Math.max(0, Math.round(Number(discount || 0)));
