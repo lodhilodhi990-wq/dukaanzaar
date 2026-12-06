@@ -176,7 +176,23 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     window.addEventListener('beforeinstallprompt', onInstallPrompt);
+
+    const syncTimer = setInterval(async () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      try {
+        const q = await getOfflineOutbox();
+        if (q.length > 0) {
+          const res = await flushOfflineOutbox(apiFetch);
+          if (res.synced > 0) {
+            notify(`Auto-synced ${res.synced} offline sale(s)!`, 'success');
+            reloadAll();
+          }
+        }
+      } catch { /* ignore */ }
+    }, 15000);
+
     return () => {
+      clearInterval(syncTimer);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('beforeinstallprompt', onInstallPrompt);

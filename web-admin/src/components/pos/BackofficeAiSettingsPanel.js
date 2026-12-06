@@ -629,8 +629,8 @@ export default function BackofficeAiSettingsPanel({
                 const res = await flushOfflineOutbox(apiFetch);
                 const updated = await getOfflineOutbox();
                 setOfflineQueue(updated);
-                notify(`Synced ${res.flushed} offline item(s); ${res.remaining} remaining.`, 'success');
-                if (res.flushed > 0) onReloadAll();
+                notify(`Synced ${res.synced} offline item(s); ${res.remaining} remaining.`, 'success');
+                if (res.synced > 0) onReloadAll();
               }}
               style={{ padding: '6px 12px', borderRadius: 8, border: 'none', background: theme.success, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
             >

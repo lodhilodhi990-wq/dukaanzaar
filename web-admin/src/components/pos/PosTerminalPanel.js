@@ -248,74 +248,110 @@ export default function PosTerminalPanel({
   const changeDue = cashReceived !== '' && numericReceived >= grandTotal ? numericReceived - grandTotal : 0;
 
   const completeCheckout = async () => {
+    if (submitting) return;
     if (currentBill.items.length === 0) {
       notify('Add at least one item to bill', 'danger');
       return;
     }
-    setSubmitting(true);
+
     const opId = `WEB-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const billItems = currentBill.items.map((it) => ({ ...it }));
+    const billSubtotal = subtotal;
+    const billDiscount = Number(currentBill.discount || 0);
+    const billTax = taxAmount;
+    const billTotal = grandTotal;
+    const billLoyaltyDiscount = loyaltyDiscount;
     const tenders = currentBill.tenderMethod === 'SPLIT'
       ? [
           ...(Number(currentBill.splitCash) > 0 ? [{ method: 'CASH', amount: Number(currentBill.splitCash) }] : []),
           ...(Number(currentBill.splitDigital) > 0 ? [{ method: 'EASYPAISA', amount: Number(currentBill.splitDigital) }] : [])
         ]
-      : [{ method: currentBill.tenderMethod || 'CASH', amount: grandTotal }];
+      : [{ method: currentBill.tenderMethod || 'CASH', amount: billTotal }];
 
     const payload = {
       operationId: opId,
-      items: currentBill.items,
+      items: billItems,
       tenders,
-      discount: Number(currentBill.discount || 0),
-      redeemLoyaltyPoints: loyaltyDiscount,
+      discount: billDiscount,
+      redeemLoyaltyPoints: billLoyaltyDiscount,
       customerId: currentBill.customerId || null,
       receiptNote: currentBill.note || null
     };
 
-    try {
-      let receiptObj = null;
-      if (isOnline) {
-        const res = await apiFetch('/api/checkout', { method: 'POST', body: payload });
-        receiptObj = {
-          id: res.serialNumber ? `INV-${res.serialNumber}` : res.sale?.id,
-          subtotal,
-          discount: Number(currentBill.discount || 0),
-          total: grandTotal,
-          taxAmount: res.taxAmount ?? taxAmount,
-          taxLabel: res.taxLabel || shop?.taxLabel || 'GST',
-          loyaltyRedeemed: res.loyaltyRedeemed ?? loyaltyDiscount,
-          loyaltyEarned: res.loyaltyEarned ?? 0,
-          shopPhone: shop?.whatsapp || '',
-          shopAddress: shop?.city || '',
-          items: currentBill.items,
-          url: res.publicBillUrl,
-          offline: false
-        };
-        setLastReceipt(receiptObj);
-        notify(`Bill completed! ${shop?.currency || 'PKR'} ${grandTotal.toLocaleString()}`, 'success');
-        // Refresh inventory/reports in background so counter is instantly ready for next customer
-        Promise.resolve(onReloadAll()).catch(() => {});
-      } else {
-        await enqueueOfflineOperation('SALE', '/api/checkout', 'POST', payload);
-        receiptObj = { id: opId, total: grandTotal, taxAmount, taxLabel: shop?.taxLabel || 'GST', items: currentBill.items, offline: true };
-        setLastReceipt(receiptObj);
-        await refreshOfflineCount();
-        notify(`Saved Offline (${opId}). Will auto-sync on reconnect.`, 'success');
-      }
-      if (receiptObj && getAutoPrintEnabled()) {
-        printReceiptSmart({
-          shopName: shop?.name || 'DukaanZaar POS',
-          shopPhone: shop?.whatsapp || '',
-          shopAddress: shop?.city || '',
-          currency: shop?.currency || 'PKR',
-          receipt: receiptObj
-        }).catch(() => {});
-      }
-      setCashReceived('');
-      updateCurrentBill((b) => ({ ...b, items: [], discount: 0, useLoyalty: false, note: '' }));
-    } catch (e) {
-      notify(e.message || 'Checkout failed', 'danger');
-    } finally {
-      setSubmitting(false);
+    // Optimistic local receipt + instant cart clear (<10ms) so counter never freezes!
+    const optimisticReceipt = {
+      opId,
+      id: `INV-${opId.slice(-5).toUpperCase()}`,
+      subtotal: billSubtotal,
+      discount: billDiscount,
+      total: billTotal,
+      taxAmount: billTax,
+      taxLabel: shop?.taxLabel || 'GST',
+      loyaltyRedeemed: billLoyaltyDiscount,
+      loyaltyEarned: 0,
+      shopPhone: shop?.whatsapp || '',
+      shopAddress: shop?.city || '',
+      items: billItems,
+      url: null,
+      offline: !isOnline,
+      syncing: isOnline
+    };
+
+    setLastReceipt(optimisticReceipt);
+    setCashReceived('');
+    updateCurrentBill((b) => ({ ...b, items: [], discount: 0, useLoyalty: false, note: '' }));
+    notify(
+      isOnline
+        ? `Bill completed! ${shop?.currency || 'PKR'} ${billTotal.toLocaleString()}`
+        : `Saved Offline! ${shop?.currency || 'PKR'} ${billTotal.toLocaleString()} (Auto-sync on net)`,
+      'success'
+    );
+
+    if (getAutoPrintEnabled()) {
+      printReceiptSmart({
+        shopName: shop?.name || 'DukaanZaar POS',
+        shopPhone: shop?.whatsapp || '',
+        shopAddress: shop?.city || '',
+        currency: shop?.currency || 'PKR',
+        receipt: optimisticReceipt
+      }).catch(() => {});
+    }
+
+    // Background sync: never blocks next customer at the counter
+    if (isOnline) {
+      apiFetch('/api/checkout', { method: 'POST', body: payload })
+        .then((res) => {
+          setLastReceipt((prev) =>
+            prev?.opId === opId
+              ? {
+                  ...prev,
+                  id: res.serialNumber ? `INV-${res.serialNumber}` : prev.id,
+                  taxAmount: res.taxAmount ?? billTax,
+                  taxLabel: res.taxLabel || shop?.taxLabel || 'GST',
+                  loyaltyRedeemed: res.loyaltyRedeemed ?? billLoyaltyDiscount,
+                  loyaltyEarned: res.loyaltyEarned ?? 0,
+                  url: res.publicBillUrl || null,
+                  syncing: false,
+                  offline: false
+                }
+              : prev
+          );
+          Promise.resolve(onReloadAll()).catch(() => {});
+        })
+        .catch(async (err) => {
+          // If network drops or server is temporarily unreachable, save safely to offline queue
+          const isBusinessReject = /insufficient stock|expired|blocked|less than total/i.test(String(err?.message || ''));
+          if (isBusinessReject) {
+            notify(err.message || 'Bill sync warning', 'danger');
+            return;
+          }
+          await enqueueOfflineOperation('SALE', '/api/checkout', 'POST', payload);
+          await refreshOfflineCount();
+          setLastReceipt((prev) => (prev?.opId === opId ? { ...prev, syncing: false, offline: true } : prev));
+        });
+    } else {
+      await enqueueOfflineOperation('SALE', '/api/checkout', 'POST', payload);
+      await refreshOfflineCount();
     }
   };
 
@@ -720,8 +756,8 @@ export default function PosTerminalPanel({
                 onClick={async () => {
                   const res = await flushOfflineOutbox(apiFetch);
                   await refreshOfflineCount();
-                  notify(`Synced ${res.flushed} offline bill(s)!`, res.flushed > 0 ? 'success' : 'info');
-                  if (res.flushed > 0) await onReloadAll();
+                  notify(`Synced ${res.synced} offline bill(s)!`, res.synced > 0 ? 'success' : 'info');
+                  if (res.synced > 0) await onReloadAll();
                 }}
                 style={{ padding: '4px 8px', borderRadius: 6, border: 'none', background: '#f59e0b', color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 11 }}
               >
