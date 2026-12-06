@@ -1,5 +1,6 @@
-import { withTenantContext, handleApiError } from '../../../lib/prisma.js';
+import { prisma, withTenantContext, handleApiError } from '../../../lib/prisma.js';
 import { requireApiAuth } from '../../../lib/auth.js';
+import { DEMO_TENANT_ID, ensureDemoSandboxFresh } from '../../../lib/demoSandbox.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method Not Allowed' });
@@ -28,6 +29,9 @@ export default async function handler(req, res) {
   const hasDateFilter = Object.keys(dateFilter).length > 0;
 
   try {
+    if (tenantId === DEMO_TENANT_ID) {
+      await ensureDemoSandboxFresh(prisma, tenantId);
+    }
     const payload = await withTenantContext(tenantId, async (tx) => {
       const [
         tenant,
