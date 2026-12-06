@@ -74,6 +74,8 @@ export default function LandingLayout({
               <Link href="/screenshots" style={{ color: '#cbd5e1', textDecoration: 'none' }}>App Screenshots</Link>
               <Link href="/help" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Help &amp; FAQs</Link>
               <Link href="/privacy" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Privacy Policy</Link>
+              <Link href="/data-safety" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Data Safety</Link>
+              <Link href="/delete-account" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Delete Account</Link>
               <Link href="/terms" style={{ color: '#cbd5e1', textDecoration: 'none' }}>Terms of Service</Link>
             </div>
           </div>

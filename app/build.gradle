@@ -5,7 +5,7 @@ android {
     defaultConfig {
         applicationId 'pk.dukaanzaar.pos'
         minSdk 24
-        targetSdk 34
+        targetSdk 35
         versionCode 4
         versionName '3.0.0-UI'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
