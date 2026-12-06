@@ -178,8 +178,25 @@ export async function requireApiAuth(req, res, { allowedRoles = [] } = {}) {
     : dbUser?.role || null;
 
   if (!effectiveRole || (dbUser && !dbUser.active)) {
-    res.status(403).json({ error: 'Forbidden: No active role assigned for this account.' });
+    res.status(403).json({ error: 'Forbidden: Your account has not been provisioned by DukaanZaar Super Admin.' });
     return null;
+  }
+
+  if (effectiveRole === 'SUPPLIER' && !dbUser?.supplierId) {
+    res.status(403).json({ error: 'Forbidden: Supplier account is not linked to an approved supplier profile.' });
+    return null;
+  }
+
+  // Ensure email-matched user is verified and matches the provisioned Gmail
+  if (!isVerifiedSuperAdmin && dbUser && dbUser.id !== claims.sub) {
+    if (claims.email_verified === false) {
+      res.status(403).json({ error: 'Forbidden: Email address is not verified.' });
+      return null;
+    }
+    if (!email || dbUser.email.toLowerCase() !== email) {
+      res.status(403).json({ error: 'Forbidden: Signed-in email does not match the provisioned shop account.' });
+      return null;
+    }
   }
 
   if (allowedRoles.length > 0 && !allowedRoles.includes(effectiveRole)) {

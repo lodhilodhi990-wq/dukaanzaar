@@ -22,11 +22,19 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.*;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import java.util.*;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import pk.dukaanzaar.pos.business.UniversalOnboardingDialogHelper;
 import pk.dukaanzaar.pos.catalogue.UniversalCatalogueManager;
 import pk.dukaanzaar.pos.printing.LabelPrintManager;
@@ -112,7 +120,9 @@ public final class MainActivity extends Activity {
             }
         }
 
-        boolean isLoggedIn = "true".equalsIgnoreCase(store.getSetting("user_logged_in", "false"));
+        boolean isLoggedIn = "true".equalsIgnoreCase(store.getSetting("user_logged_in", "false"))
+                && !store.getSetting("auth_token", "").trim().isEmpty()
+                && !store.getSetting("tenant_id", "").trim().isEmpty();
         if (!isLoggedIn) {
             showLoginDialog();
             return;
@@ -1097,6 +1107,8 @@ public final class MainActivity extends Activity {
                 .setMessage("All local transactions are synchronized. Are you sure you want to sign out?")
                 .setPositiveButton("Sign Out", (d, w) -> {
                     store.setSetting("user_logged_in", "false");
+                    store.setSetting("auth_token", "");
+                    store.setSetting("tenant_id", "");
                     clearActiveCartState();
                     toast("Signed out successfully.");
                     showLoginDialog();
@@ -1110,103 +1122,148 @@ public final class MainActivity extends Activity {
 
         LinearLayout cardLayout = card();
         TextView titleTv = new TextView(this);
-        titleTv.setText("🔐 Sign In & Workspace Selection");
+        titleTv.setText("🔐 DukaanZaar Shop Sign In");
         titleTv.setTextSize(18);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextColor(NAVY);
         cardLayout.addView(titleTv);
 
         TextView subTv = new TextView(this);
-        subTv.setText("Sign in with your owner/staff account to access your shop workspace.");
+        subTv.setText("Only Gmail accounts provisioned by DukaanZaar Super Admin in the SaaS Panel can sign in.");
         subTv.setTextSize(13);
         subTv.setTextColor(TEXT_MUTED);
         subTv.setPadding(0, dp(4), 0, dp(12));
         cardLayout.addView(subTv);
 
-        EditText emailIn = field(cardLayout, "Email Address / User ID", 32);
-        emailIn.setText(store.getSetting("user_email", "owner@dukaanzaar.pk"));
+        EditText emailIn = field(cardLayout, "Provisioned Gmail / Email", 32);
+        String savedEmail = store.getSetting("user_email", "");
+        if (!savedEmail.isEmpty()) emailIn.setText(savedEmail);
 
         EditText passIn = field(cardLayout, "Password", 129);
-        passIn.setText("••••••••");
 
-        primaryButton(cardLayout, "Sign In to Workspace", () -> {
-            String email = emailIn.getText().toString().trim();
-            if (email.isEmpty()) { toast("Email address is required."); return; }
-            store.setSetting("user_logged_in", "true");
-            store.setSetting("user_email", email);
-            toast("Authenticated as " + email);
-            showWorkspacePicker();
+        TextView statusTv = new TextView(this);
+        statusTv.setTextSize(12);
+        statusTv.setTextColor(ERROR_RED);
+        statusTv.setPadding(0, dp(4), 0, dp(8));
+        cardLayout.addView(statusTv);
+
+        primaryButton(cardLayout, "Sign In to Provisioned Shop", () -> {
+            String email = emailIn.getText().toString().trim().toLowerCase(Locale.ROOT);
+            String pass = passIn.getText().toString();
+            if (email.isEmpty() || pass.isEmpty()) {
+                statusTv.setText("Email and password are required.");
+                return;
+            }
+            statusTv.setTextColor(TEXT_MUTED);
+            statusTv.setText("Verifying with DukaanZaar server...");
+            authenticateProvisionedShop(email, pass, statusTv);
         });
-
-        secondaryButton(cardLayout, "🌐 Sign In with Google", () -> {
-            store.setSetting("user_logged_in", "true");
-            store.setSetting("user_email", "google.owner@dukaanzaar.pk");
-            toast("Google Sign-In successful!");
-            showWorkspacePicker();
-        });
-
-        secondaryButton(cardLayout, "➕ Register New Owner Account", this::showOwnerRegistrationDialog);
-        secondaryButton(cardLayout, "🔑 Reset Password", () -> toast("Password reset link sent to your email."));
     }
 
-    private void showWorkspacePicker() {
-        String[] workspaces = new String[]{
-            "🏪 Shop Alpha — Main Branch (" + store.getSetting("business_mode", "TECH") + " Mode)",
-            "🏪 Shop Beta — Branch #2 (General Store)",
-            "➕ Create New Shop Workspace",
-            "📩 Accept Owner / Staff Invitation"
-        };
+    private void authenticateProvisionedShop(String email, String password, TextView statusTv) {
+        new Thread(() -> {
+            try {
+                // 1. Authenticate credentials with Firebase Identity Toolkit
+                String fbKey = "AIzaSyCMK1wyrwUmxj8NWseplfYqsGHUXruO2-g";
+                URL fbUrl = new URL("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + fbKey);
+                HttpURLConnection fbConn = (HttpURLConnection) fbUrl.openConnection();
+                fbConn.setRequestMethod("POST");
+                fbConn.setRequestProperty("Content-Type", "application/json");
+                fbConn.setConnectTimeout(15000);
+                fbConn.setReadTimeout(15000);
+                fbConn.setDoOutput(true);
+                JSONObject fbPayload = new JSONObject();
+                fbPayload.put("email", email);
+                fbPayload.put("password", password);
+                fbPayload.put("returnSecureToken", true);
+                try (OutputStream os = fbConn.getOutputStream()) {
+                    os.write(fbPayload.toString().getBytes(StandardCharsets.UTF_8));
+                }
+                int fbCode = fbConn.getResponseCode();
+                String fbBody = readHttpBody(fbCode >= 400 ? fbConn.getErrorStream() : fbConn.getInputStream());
+                if (fbCode != 200) {
+                    runOnUiThread(() -> {
+                        statusTv.setTextColor(ERROR_RED);
+                        statusTv.setText("Invalid email or password.");
+                    });
+                    return;
+                }
+                JSONObject fbJson = new JSONObject(fbBody);
+                String idToken = fbJson.optString("idToken", "");
 
-        new AlertDialog.Builder(this)
-                .setTitle("Select Active Shop Workspace")
-                .setItems(workspaces, (d, w) -> {
-                    if (w == 0) {
-                        store.setSetting("shop_display_name", store.getSetting("shop_display_name", "Shop Alpha"));
-                        store.setSetting("branch_name", "Main Branch");
-                        shop = store.getSetting("shop_display_name", "Shop Alpha");
-                        home();
-                    } else if (w == 1) {
-                        store.setSetting("shop_display_name", "Shop Beta");
-                        store.setSetting("branch_name", "Branch #2");
-                        shop = "Shop Beta";
-                        home();
-                    } else if (w == 2) {
-                        showCreateShopDialog();
-                    } else if (w == 3) {
-                        toast("Invitation link validated. Workspace joined.");
-                        home();
+                // 2. Verify this Gmail is provisioned by Super Admin in SaaS Panel
+                URL verifyUrl = new URL("https://dukaanzaar.netlify.app/api/auth/verify?role=merchant");
+                HttpURLConnection vConn = (HttpURLConnection) verifyUrl.openConnection();
+                vConn.setRequestMethod("GET");
+                vConn.setRequestProperty("Authorization", "Bearer " + idToken);
+                vConn.setConnectTimeout(15000);
+                vConn.setReadTimeout(15000);
+                int vCode = vConn.getResponseCode();
+                String vBody = readHttpBody(vCode >= 400 ? vConn.getErrorStream() : vConn.getInputStream());
+                if (vCode != 200) {
+                    String errMsg = "Access Denied: Your Gmail is not provisioned by DukaanZaar Super Admin.";
+                    try {
+                        String srvErr = new JSONObject(vBody).optString("error", "");
+                        if (!srvErr.isEmpty()) errMsg = srvErr;
+                    } catch (Exception ignored) {}
+                    String finalErr = errMsg;
+                    runOnUiThread(() -> {
+                        statusTv.setTextColor(ERROR_RED);
+                        statusTv.setText(finalErr);
+                    });
+                    return;
+                }
+
+                JSONObject vJson = new JSONObject(vBody);
+                String tenantId = vJson.optString("tenantId", "");
+                String shopName = vJson.optString("shopName", "My Shop");
+                String mode = vJson.optString("mode", "TECH");
+                String catId = vJson.optString("businessCategoryId", "");
+                String btId = vJson.optString("businessTypeId", "");
+                JSONArray modsArr = vJson.optJSONArray("enabledModules");
+                StringBuilder modsCsv = new StringBuilder();
+                if (modsArr != null) {
+                    for (int i = 0; i < modsArr.length(); i++) {
+                        if (i > 0) modsCsv.append(",");
+                        modsCsv.append(modsArr.optString(i));
                     }
-                })
-                .setCancelable(false)
-                .show();
+                }
+
+                store.setSetting("auth_token", idToken);
+                store.setSetting("tenant_id", tenantId);
+                store.setSetting("shop_display_name", shopName);
+                store.setSetting("business_mode", mode);
+                if (!catId.isEmpty()) store.setSetting("business_category_id", catId);
+                if (!btId.isEmpty()) store.setSetting("business_type_id", btId);
+                if (modsCsv.length() > 0) store.setSetting("enabled_modules", modsCsv.toString());
+                store.setSetting("user_email", email);
+                store.setSetting("user_role", vJson.optString("role", "OWNER"));
+                store.setSetting("user_logged_in", "true");
+                shop = shopName;
+
+                runOnUiThread(() -> {
+                    toast("Signed in to " + shopName);
+                    home();
+                });
+            } catch (Exception ex) {
+                runOnUiThread(() -> {
+                    statusTv.setTextColor(ERROR_RED);
+                    statusTv.setText("Connection error while verifying account: " + ex.getMessage());
+                });
+            }
+        }).start();
     }
 
-    private void showOwnerRegistrationDialog() {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        int p = dp(16);
-        layout.setPadding(p, p, p, p);
-
-        EditText nameIn = field(layout, "Full Owner Name", 1);
-        EditText emailIn = field(layout, "Email Address", 32);
-        EditText phoneIn = field(layout, "Contact Number", 3);
-        EditText passIn = field(layout, "Create Password", 129);
-
-        new AlertDialog.Builder(this)
-                .setTitle("Owner Registration")
-                .setView(layout)
-                .setPositiveButton("Register Owner", (d, w) -> {
-                    String em = emailIn.getText().toString().trim();
-                    if (em.isEmpty()) { toast("Email required."); return; }
-                    store.setSetting("user_logged_in", "true");
-                    store.setSetting("user_email", em);
-                    store.setSetting("owner_name", nameIn.getText().toString().trim());
-                    store.setSetting("contact_number", phoneIn.getText().toString().trim());
-                    toast("Owner account created.");
-                    showCreateShopDialog();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+    private static String readHttpBody(InputStream is) {
+        if (is == null) return "";
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private void showCreateShopDialog() {

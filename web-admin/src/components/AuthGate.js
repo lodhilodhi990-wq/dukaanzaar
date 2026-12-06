@@ -3,7 +3,6 @@ import {
   onAuthStateChanged,
   onIdTokenChanged,
   signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
   signInWithPopup,
   GoogleAuthProvider,
   signOut
@@ -22,11 +21,43 @@ const SUPER_ADMIN_EMAILS = new Set([
 export default function AuthGate({ requiredRole = 'merchant', title = 'DukaanZaar SaaS Portal', children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [verifyingAccess, setVerifyingAccess] = useState(false);
+  const [accessDeniedReason, setAccessDeniedReason] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [registerMode, setRegisterMode] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const verifyProvisionedAccess = async (currentUser) => {
+    if (!currentUser) {
+      setAccessDeniedReason('');
+      setVerifyingAccess(false);
+      return;
+    }
+    if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && window.__DZ_TEST_USER__) {
+      setAccessDeniedReason('');
+      setVerifyingAccess(false);
+      return;
+    }
+    setVerifyingAccess(true);
+    setAccessDeniedReason('');
+    try {
+      const token = await currentUser.getIdToken();
+      const res = await fetch(`/api/auth/verify?role=${encodeURIComponent(requiredRole)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setAccessDeniedReason(body.error || 'This Gmail account has not been provisioned by DukaanZaar Super Admin.');
+      } else {
+        setAccessDeniedReason('');
+      }
+    } catch {
+      setAccessDeniedReason('Unable to verify account provisioning with DukaanZaar server. Please check your connection.');
+    } finally {
+      setVerifyingAccess(false);
+    }
+  };
 
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined' && window.__DZ_TEST_USER__) {
@@ -37,6 +68,7 @@ export default function AuthGate({ requiredRole = 'merchant', title = 'DukaanZaa
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setLoading(false);
+      verifyProvisionedAccess(currentUser);
     });
     const unsubToken = onIdTokenChanged(auth, (currentUser) => {
       setUser(currentUser);
@@ -45,18 +77,14 @@ export default function AuthGate({ requiredRole = 'merchant', title = 'DukaanZaa
       unsubAuth();
       unsubToken();
     };
-  }, []);
+  }, [requiredRole]);
 
   const handleEmailSignIn = async (e) => {
     e.preventDefault();
     setError('');
     setSubmitting(true);
     try {
-      if (registerMode && requiredRole === 'supplier') {
-        await createUserWithEmailAndPassword(auth, email.trim(), password);
-      } else {
-        await signInWithEmailAndPassword(auth, email.trim(), password);
-      }
+      await signInWithEmailAndPassword(auth, email.trim(), password);
     } catch (err) {
       setError(err.message || 'Authentication failed. Check your credentials.');
     } finally {
@@ -77,7 +105,7 @@ export default function AuthGate({ requiredRole = 'merchant', title = 'DukaanZaa
     }
   };
 
-  if (loading) {
+  if (loading || verifyingAccess) {
     return (
       <div style={{ fontFamily: 'system-ui, -apple-system, sans-serif', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%)', color: '#e2e8f0' }}>
         <div style={{ textAlign: 'center' }}>
@@ -107,9 +135,9 @@ export default function AuthGate({ requiredRole = 'merchant', title = 'DukaanZaa
     },
     supplier: {
       badge: 'SUPPLIER & DISTRIBUTOR ACCESS',
-      subtitle: 'Sign in or register as a Supplier to manage wholesale purchase orders, deliveries, and invoices.',
+      subtitle: 'Sign in with your Admin-provisioned Supplier account to manage wholesale purchase orders, deliveries, and invoices.',
       emailPlaceholder: 'supplier@company.pk',
-      buttonText: registerMode ? 'Register Supplier Account' : 'Sign In to Supplier Portal',
+      buttonText: 'Sign In to Supplier Portal',
       bgGradient: 'linear-gradient(160deg, #0f172a 0%, #0284c7 100%)'
     }
   };
@@ -211,15 +239,6 @@ export default function AuthGate({ requiredRole = 'merchant', title = 'DukaanZaa
               >
                 {submitting ? 'Please wait...' : roleMeta.buttonText}
               </button>
-              {requiredRole === 'supplier' && (
-                <button
-                  type="button"
-                  onClick={() => { setRegisterMode(!registerMode); setError(''); }}
-                  style={{ width: '100%', padding: '0.5rem', backgroundColor: 'transparent', color: '#0644ce', border: 'none', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600 }}
-                >
-                  {registerMode ? 'Already registered? Sign in instead' : 'New Supplier? Create an account'}
-                </button>
-              )}
             </form>
           </div>
         </div>
@@ -228,14 +247,17 @@ export default function AuthGate({ requiredRole = 'merchant', title = 'DukaanZaa
   }
 
   const userEmail = (user.email || '').toLowerCase();
-  if (requiredRole === 'superadmin' && !SUPER_ADMIN_EMAILS.has(userEmail)) {
+  if (accessDeniedReason || (requiredRole === 'superadmin' && !SUPER_ADMIN_EMAILS.has(userEmail))) {
     return (
       <div style={{ fontFamily: 'system-ui, sans-serif', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0f172a', padding: '1.5rem' }}>
-        <div style={{ maxWidth: '460px', width: '100%', padding: '2rem', border: '1px solid #fecaca', borderRadius: '16px', background: '#fff', color: '#991b1b', textAlign: 'center', boxShadow: '0 20px 40px rgba(0,0,0,0.3)' }}>
+        <div style={{ maxWidth: '480px', width: '100%', padding: '2rem', border: '1px solid #fecaca', borderRadius: '16px', background: '#fff', color: '#991b1b', textAlign: 'center', boxShadow: '0 20px 40px rgba(0,0,0,0.3)' }}>
           <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>🔒</div>
-          <h2 style={{ marginTop: 0, color: '#991b1b' }}>403 — Developer Super Admin Access Only</h2>
+          <h2 style={{ marginTop: 0, color: '#991b1b' }}>
+            {requiredRole === 'superadmin' ? '403 — Developer Super Admin Access Only' : '403 — Shop Account Not Provisioned'}
+          </h2>
           <p style={{ fontSize: '0.95rem', color: '#475569' }}>
-            Signed in as <strong>{user.email}</strong>. Only authorized Developer Super Admin accounts can access the Developer SaaS Control Panel.
+            Signed in as <strong>{user.email}</strong>.{' '}
+            {accessDeniedReason || 'Only authorized accounts provisioned by DukaanZaar Super Admin in the SaaS Panel can access this portal.'}
           </p>
           <button
             type="button"
