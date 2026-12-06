@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { getBusinessTypeById } from '../../data/businessTaxonomy';
+import { searchSmartAutocomplete } from '../../lib/catalogueEngine';
 import { offlineSearchAutocomplete } from '../../lib/offline/posIndexedDb';
 
 const FAMILY_VARIANT_CHIPS = {
@@ -74,34 +75,51 @@ export default function InventoryLabelsPanel({
       return;
     }
     let cancelled = false;
-    setAcLoading(true);
     setAcOpen(true);
+
+    // Instant (<5ms) in-browser search over shop inventory + validated 2,375-item universal catalogue
+    const localRes = searchSmartAutocomplete({
+      query: q,
+      tenantProducts: products || [],
+      businessTypeId: shop?.businessTypeId,
+      enabledModules: activeModules,
+      limit: 12
+    });
+    const localSuggestions = localRes?.suggestions || [];
+    if (localSuggestions.length > 0 || !isOnline) {
+      setAcHits(localSuggestions);
+      setAcHighlight(0);
+      setAcLoading(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    // Fallback to server only when no local template matched (e.g., newly admin-verified custom DB items)
+    setAcHits([]);
+    setAcLoading(true);
     const timer = setTimeout(async () => {
       try {
-        if (isOnline) {
-          const r = await apiFetch(`/api/catalogue/search?q=${encodeURIComponent(q)}&limit=12`);
-          if (!cancelled) {
-            setAcHits(r.suggestions || []);
-            setAcHighlight(0);
-          }
-        } else {
-          const local = await offlineSearchAutocomplete(q, shop?.businessTypeId, activeModules, 12);
-          if (!cancelled) {
-            setAcHits(local);
-            setAcHighlight(0);
-          }
+        const r = await apiFetch(`/api/catalogue/search?q=${encodeURIComponent(q)}&limit=12`);
+        if (!cancelled) {
+          setAcHits(r.suggestions || []);
+          setAcHighlight(0);
         }
       } catch {
-        if (!cancelled) setAcHits([]);
+        const idbFallback = await offlineSearchAutocomplete(q, shop?.businessTypeId, activeModules, 12);
+        if (!cancelled) {
+          setAcHits(idbFallback);
+          setAcHighlight(0);
+        }
       } finally {
         if (!cancelled) setAcLoading(false);
       }
-    }, 100);
+    }, 120);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [acQuery, isOnline, shop?.businessTypeId, apiFetch]);
+  }, [acQuery, isOnline, shop?.businessTypeId, products, apiFetch]);
 
   const applySuggestion = (s) => {
     const isMerchant = s.source === 'MERCHANT';

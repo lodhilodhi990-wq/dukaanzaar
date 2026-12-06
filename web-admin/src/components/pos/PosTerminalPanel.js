@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
+import { searchSmartAutocomplete } from '../../lib/catalogueEngine';
 import {
   offlineSearchAutocomplete,
   offlineResolveScanCode,
@@ -57,7 +58,7 @@ export default function PosTerminalPanel({
     );
   };
 
-  // Debounced 2-character search (local inventory + scoped universal lookup)
+  // Instant (<5ms) 2-character search (local inventory + scoped universal lookup, API fallback only when empty)
   useEffect(() => {
     const q = searchQuery.trim();
     if (q.length < 2) {
@@ -66,21 +67,31 @@ export default function PosTerminalPanel({
       return;
     }
     let cancelled = false;
+    const localRes = searchSmartAutocomplete({
+      query: q,
+      tenantProducts: products || [],
+      businessTypeId: shop?.businessTypeId,
+      enabledModules: shop?.enabledModules || [],
+      limit: 12
+    });
+    const localSuggestions = localRes?.suggestions || [];
+    if (localSuggestions.length > 0 || !isOnline) {
+      setSuggestions(localSuggestions);
+      setHighlightIdx(0);
+      setSearching(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setSuggestions([]);
     setSearching(true);
     const timer = setTimeout(async () => {
       try {
-        if (isOnline) {
-          const res = await apiFetch(`/api/catalogue/search?q=${encodeURIComponent(q)}&limit=12`);
-          if (!cancelled) {
-            setSuggestions(res.suggestions || []);
-            setHighlightIdx(0);
-          }
-        } else {
-          const local = await offlineSearchAutocomplete(q, shop?.businessTypeId, shop?.enabledModules || [], 12);
-          if (!cancelled) {
-            setSuggestions(local);
-            setHighlightIdx(0);
-          }
+        const res = await apiFetch(`/api/catalogue/search?q=${encodeURIComponent(q)}&limit=12`);
+        if (!cancelled) {
+          setSuggestions(res.suggestions || []);
+          setHighlightIdx(0);
         }
       } catch {
         const local = await offlineSearchAutocomplete(q, shop?.businessTypeId, shop?.enabledModules || [], 12);
@@ -91,12 +102,12 @@ export default function PosTerminalPanel({
       } finally {
         if (!cancelled) setSearching(false);
       }
-    }, 100);
+    }, 120);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [searchQuery, isOnline, shop?.businessTypeId, apiFetch]);
+  }, [searchQuery, isOnline, shop?.businessTypeId, products, apiFetch]);
 
   const addItemToCart = (item) => {
     // Only shop products with a valid saved price can be billed directly; global unpriced templates prompt quick price/add
