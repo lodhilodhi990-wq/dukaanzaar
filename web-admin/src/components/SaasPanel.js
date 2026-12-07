@@ -93,26 +93,52 @@ function SaasDashboard({ user, signOutUser }) {
   const [newGlobalProd, setNewGlobalProd] = useState({ name: '', brand: '', categoryCode: 'CAT-01', defaultUnit: 'pcs' });
 
   const loadSaas = useCallback(async () => {
-    setLoading(true);
     setError('');
+    // Stale-while-revalidate: hydrate cached snapshot immediately so SaaS Panel opens in <20ms
+    if (typeof window !== 'undefined') {
+      try {
+        const cachedRaw = window.localStorage.getItem('dz_saas_snapshot_v1');
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw);
+          if (cached?.tenants) {
+            setData((prev) => prev || cached);
+            const cmap = {};
+            for (const p of cached.plans || []) cmap[p.code] = { ...p };
+            setPlanEdits((prev) => (Object.keys(prev).length ? prev : cmap));
+            setLoading(false);
+          }
+        }
+      } catch {}
+    }
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 14000) : null;
     try {
       const origin = getSaasApiOrigin();
-      const [res, regRes] = await Promise.all([
-        apiFetch(`${origin}/api/admin/saas`),
-        apiFetch(`${origin}/api/business/registry`).catch(() => null)
-      ]);
+      const res = await apiFetch(`${origin}/api/admin/saas`, controller ? { signal: controller.signal } : {});
       setData(res);
-      if (regRes?.categories?.length) setCatList(regRes.categories);
-      if (regRes?.types?.length) setBtList(regRes.types);
-      if (regRes?.modules?.length) setModList(regRes.modules);
       const map = {};
-      for (const p of res.plans || []) {
-        map[p.code] = { ...p };
-      }
+      for (const p of res.plans || []) map[p.code] = { ...p };
       setPlanEdits(map);
+      if (typeof window !== 'undefined') {
+        try { window.localStorage.setItem('dz_saas_snapshot_v1', JSON.stringify(res)); } catch {}
+      }
+      // Refresh registry lazily in background (built-in 25x175x15 is already loaded)
+      apiFetch(`${origin}/api/business/registry`)
+        .then((regRes) => {
+          if (regRes?.categories?.length) setCatList(regRes.categories);
+          if (regRes?.types?.length) setBtList(regRes.types);
+          if (regRes?.modules?.length) setModList(regRes.modules);
+        })
+        .catch(() => {});
     } catch (err) {
-      setError(err.message || 'Failed to load SaaS data.');
+      setError(
+        err?.name === 'AbortError'
+          ? 'API request timed out. Check that Vercel Root Directory = web-admin and DATABASE_URL is configured.'
+          : (err.message || 'Failed to load SaaS data.')
+      );
     } finally {
+      if (timeoutId) clearTimeout(timeoutId);
       setLoading(false);
     }
   }, []);

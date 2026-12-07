@@ -40,21 +40,46 @@ export default function AuthGate({ requiredRole = 'merchant', title = 'DukaanZaa
       setVerifyingAccess(false);
       return;
     }
-    setVerifyingAccess(true);
-    setAccessDeniedReason('');
+
+    const cacheKey = `dz_verified_${currentUser.uid}_${requiredRole}`;
+    let hasWarmCache = false;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.sessionStorage.getItem(cacheKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.ok && Date.now() - Number(parsed.ts || 0) < 10 * 60 * 1000) {
+            hasWarmCache = true;
+            setAccessDeniedReason('');
+            setVerifyingAccess(false);
+          }
+        }
+      } catch {}
+    }
+
+    if (!hasWarmCache) {
+      setVerifyingAccess(true);
+      setAccessDeniedReason('');
+    }
     try {
       const token = await currentUser.getIdToken();
       const res = await fetch(`/api/auth/verify?role=${encodeURIComponent(requiredRole)}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) {
+        if (typeof window !== 'undefined') window.sessionStorage.removeItem(cacheKey);
         const body = await res.json().catch(() => ({}));
         setAccessDeniedReason(body.error || 'This Gmail account has not been provisioned by DukaanZaar Super Admin.');
       } else {
+        if (typeof window !== 'undefined') {
+          try { window.sessionStorage.setItem(cacheKey, JSON.stringify({ ok: true, ts: Date.now() })); } catch {}
+        }
         setAccessDeniedReason('');
       }
     } catch {
-      setAccessDeniedReason('Unable to verify account provisioning with DukaanZaar server. Please check your connection.');
+      if (!hasWarmCache) {
+        setAccessDeniedReason('Unable to verify account provisioning with DukaanZaar server. Please check your connection.');
+      }
     } finally {
       setVerifyingAccess(false);
     }

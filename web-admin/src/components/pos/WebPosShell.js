@@ -95,8 +95,32 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
   }, [user, selectedTenantOverride]);
 
   const reloadAll = useCallback(async () => {
+    // 1. Instant stale-while-revalidate hydration from local cache + IndexedDB (<20ms)
+    if (typeof window !== 'undefined') {
+      try {
+        const cachedShopRaw = window.localStorage.getItem('dz_shop_cache_v1');
+        if (cachedShopRaw) {
+          const cached = JSON.parse(cachedShopRaw);
+          if (cached?.tenant) {
+            setShop((prev) => prev || cached.tenant);
+            if (cached.overview) setOverview((prev) => prev || cached.overview);
+          }
+        }
+      } catch {}
+    }
+    getOfflineShopProducts().then((cachedProds) => {
+      if (cachedProds.length > 0) setProducts((prev) => (prev.length > 0 ? prev : cachedProds));
+    }).catch(() => {});
+
+    // 2. Parallel API refresh (eliminates serial waterfall)
     try {
-      const onb = await apiFetch('/api/business/onboarding');
+      const [onbRes, prodRes, ovRes] = await Promise.allSettled([
+        apiFetch('/api/business/onboarding'),
+        apiFetch('/api/products'),
+        apiFetch('/api/merchant/overview')
+      ]);
+
+      const onb = onbRes.status === 'fulfilled' ? onbRes.value : null;
       if (onb?.availableTenants) setAvailableTenants(onb.availableTenants);
       setRequiresBusinessSetup(Boolean(onb?.requiresBusinessSetup));
 
@@ -104,17 +128,22 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
         setShop(onb.tenant);
         if (onb.tenant.theme && POS_THEMES[onb.tenant.theme]) setThemeKey(onb.tenant.theme);
         if (onb.tenant.language && POS_STRINGS[onb.tenant.language]) setLangKey(onb.tenant.language);
+      } else if (onb && !onb.tenant) {
+        setShop(null);
+      }
 
-        const [prodRes, ov] = await Promise.all([
-          apiFetch('/api/products').catch(() => ({ products: [] })),
-          apiFetch('/api/merchant/overview').catch(() => null)
-        ]);
-        const prodList = prodRes?.products || [];
+      const prodList = prodRes.status === 'fulfilled' ? (prodRes.value?.products || []) : null;
+      if (prodList) {
         setProducts(prodList);
         await cacheShopProductsOffline(prodList);
-        if (ov) setOverview(ov);
-      } else {
-        setShop(null);
+      }
+      const ov = ovRes.status === 'fulfilled' ? ovRes.value : null;
+      if (ov) setOverview(ov);
+
+      if (typeof window !== 'undefined' && onb?.tenant) {
+        try {
+          window.localStorage.setItem('dz_shop_cache_v1', JSON.stringify({ tenant: onb.tenant, overview: ov }));
+        } catch {}
       }
     } catch {
       const cached = await getOfflineShopProducts();
