@@ -69,21 +69,7 @@ function SaasDashboard({ user, signOutUser }) {
   const [banner, setBanner] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('ALL');
-
-  const [newShop, setNewShop] = useState({
-    name: '',
-    city: 'Karachi',
-    ownerName: '',
-    ownerEmail: '',
-    whatsapp: '+92',
-    mode: 'TECH',
-    plan: 'MONTHLY_RENT',
-    pricePkr: 2500,
-    maxBranches: 2,
-    maxDevices: 4,
-    trialDays: 14,
-    dueDate: '2026-12-28'
-  });
+  const [editingShop, setEditingShop] = useState(null);
 
   const [rentForm, setRentForm] = useState({ tenantId: '', amountPkr: '2500', method: 'EASYPAISA', reference: '', period: '2026-12' });
   const [ticketForm, setTicketForm] = useState({ tenantId: '', subject: '', message: '', priority: 'NORMAL' });
@@ -332,15 +318,114 @@ function SaasDashboard({ user, signOutUser }) {
                         <td>{t.plan} (Rs. {t.pricePkr})<div style={{ fontSize: '11px', color: '#64748b' }}>{t.maxBranches} Branches • {t.maxDevices} Devices</div></td>
                         <td style={{ fontWeight: 700 }}>{t.status}</td>
                         <td style={{ display: 'flex', gap: '6px', padding: '8px 0', flexWrap: 'wrap' }}>
-                          {t.status !== 'ACTIVE' && <button onClick={() => runAdminAction('UPDATE_SHOP_STATUS', { tenantId: t.id, status: 'ACTIVE' }, `Activated ${t.name}`)} style={{ ...btnPrimary, background: '#10b981', padding: '4px 10px', fontSize: '11px' }}>Activate</button>}
-                          {t.status !== 'SUSPENDED' && <button onClick={() => runAdminAction('UPDATE_SHOP_STATUS', { tenantId: t.id, status: 'SUSPENDED' }, `Suspended ${t.name}`)} style={{ ...btnPrimary, background: '#ef4444', padding: '4px 10px', fontSize: '11px' }}>Suspend</button>}
-                          <button onClick={() => runAdminAction('UPDATE_SHOP_STATUS', { tenantId: t.id, status: 'GRACE' }, `Set ${t.name} to GRACE`)} style={{ ...btnPrimary, background: '#f59e0b', padding: '4px 10px', fontSize: '11px' }}>Grace</button>
+                          <button
+                            onClick={() => setEditingShop({
+                              tenantId: t.id,
+                              name: t.name || '',
+                              city: t.city || '',
+                              ownerName: t.ownerName || '',
+                              ownerEmail: t.ownerEmail || '',
+                              whatsapp: t.whatsapp || '',
+                              businessCategoryId: t.businessCategoryId || 'CAT-01',
+                              businessTypeId: t.businessTypeId || '',
+                              plan: t.plan || 'MONTHLY_RENT',
+                              status: t.status || 'ACTIVE',
+                              pricePkr: Number(t.pricePkr || 2500),
+                              maxBranches: Number(t.maxBranches || 2),
+                              maxDevices: Number(t.maxDevices || 4),
+                              maxStaff: Number(t.maxStaff || 5),
+                              dueDate: t.dueDate || ''
+                            })}
+                            style={{ ...btnPrimary, background: '#2563eb', padding: '4px 10px', fontSize: '11px' }}
+                          >
+                            ✏️ Edit
+                          </button>
+                          {t.status !== 'ACTIVE' && (
+                            <button onClick={() => runAdminAction('UPDATE_SHOP_STATUS', { tenantId: t.id, status: 'ACTIVE' }, `Enabled ${t.name}`)} style={{ ...btnPrimary, background: '#10b981', padding: '4px 10px', fontSize: '11px' }}>
+                              Enable
+                            </button>
+                          )}
+                          {t.status !== 'SUSPENDED' && (
+                            <button onClick={() => runAdminAction('UPDATE_SHOP_STATUS', { tenantId: t.id, status: 'SUSPENDED' }, `Disabled ${t.name}`)} style={{ ...btnPrimary, background: '#f59e0b', padding: '4px 10px', fontSize: '11px' }}>
+                              Disable
+                            </button>
+                          )}
+                          <button onClick={() => runAdminAction('UPDATE_SHOP_STATUS', { tenantId: t.id, status: 'GRACE' }, `Set ${t.name} to GRACE`)} style={{ ...btnPrimary, background: '#64748b', padding: '4px 10px', fontSize: '11px' }}>
+                            Grace
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (typeof window === 'undefined' || window.confirm(`Permanently delete "${t.name}" (${t.ownerEmail || t.id}) and all its products, sales, and users?`)) {
+                                runAdminAction('DELETE_SHOP', { tenantId: t.id }, `Deleted ${t.name}`);
+                              }
+                            }}
+                            style={{ ...btnPrimary, background: '#dc2626', padding: '4px 10px', fontSize: '11px' }}
+                          >
+                            🗑️ Delete
+                          </button>
                         </td>
                       </tr>
                       );
                     })}
                   </tbody>
                 </table>
+
+                {editingShop && (
+                  <div style={{ marginTop: '16px', padding: '16px', background: '#f8fafc', border: '2px solid #2563eb', borderRadius: '10px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                      <h4 style={{ margin: 0 }}>Edit Shop: {editingShop.name}</h4>
+                      <button type="button" onClick={() => setEditingShop(null)} style={{ ...btnPrimary, background: '#64748b', padding: '4px 10px', fontSize: '12px' }}>Cancel</button>
+                    </div>
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        await runAdminAction('UPDATE_SHOP', editingShop, `Updated ${editingShop.name}!`);
+                        setEditingShop(null);
+                      }}
+                      style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}
+                    >
+                      <input placeholder="Shop Name *" value={editingShop.name} onChange={(e) => setEditingShop({ ...editingShop, name: e.target.value })} required style={inputStyle} />
+                      <input placeholder="City" value={editingShop.city} onChange={(e) => setEditingShop({ ...editingShop, city: e.target.value })} style={inputStyle} />
+                      <input placeholder="Owner Name" value={editingShop.ownerName} onChange={(e) => setEditingShop({ ...editingShop, ownerName: e.target.value })} style={inputStyle} />
+                      <input type="email" placeholder="Owner Gmail *" value={editingShop.ownerEmail} onChange={(e) => setEditingShop({ ...editingShop, ownerEmail: e.target.value })} required style={inputStyle} />
+                      <input placeholder="WhatsApp" value={editingShop.whatsapp} onChange={(e) => setEditingShop({ ...editingShop, whatsapp: e.target.value })} style={inputStyle} />
+                      <select
+                        value={editingShop.businessCategoryId}
+                        onChange={(e) => {
+                          const cid = e.target.value;
+                          const firstBt = btList.find((b) => b.categoryId === cid);
+                          setEditingShop({ ...editingShop, businessCategoryId: cid, businessTypeId: firstBt?.id || '' });
+                        }}
+                        style={inputStyle}
+                      >
+                        {catList.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
+                      </select>
+                      <select value={editingShop.businessTypeId} onChange={(e) => setEditingShop({ ...editingShop, businessTypeId: e.target.value })} style={inputStyle}>
+                        {btList.filter((b) => b.categoryId === editingShop.businessCategoryId).map((b) => (
+                          <option key={b.id} value={b.id}>{b.name}</option>
+                        ))}
+                      </select>
+                      <select value={editingShop.plan} onChange={(e) => setEditingShop({ ...editingShop, plan: e.target.value })} style={inputStyle}>
+                        <option value="TRIAL">TRIAL</option>
+                        <option value="MONTHLY_RENT">MONTHLY_RENT</option>
+                        <option value="YEARLY">YEARLY</option>
+                        <option value="LIFETIME">LIFETIME</option>
+                        <option value="CUSTOM">CUSTOM</option>
+                      </select>
+                      <select value={editingShop.status} onChange={(e) => setEditingShop({ ...editingShop, status: e.target.value })} style={inputStyle}>
+                        <option value="ACTIVE">ACTIVE</option>
+                        <option value="TRIAL">TRIAL</option>
+                        <option value="GRACE">GRACE</option>
+                        <option value="SUSPENDED">DISABLED (SUSPENDED)</option>
+                      </select>
+                      <input type="number" placeholder="Price PKR" value={editingShop.pricePkr} onChange={(e) => setEditingShop({ ...editingShop, pricePkr: Number(e.target.value) })} style={inputStyle} />
+                      <input type="number" placeholder="Max Branches" value={editingShop.maxBranches} onChange={(e) => setEditingShop({ ...editingShop, maxBranches: Number(e.target.value) })} style={inputStyle} />
+                      <input type="number" placeholder="Max Devices" value={editingShop.maxDevices} onChange={(e) => setEditingShop({ ...editingShop, maxDevices: Number(e.target.value) })} style={inputStyle} />
+                      <input type="number" placeholder="Max Staff" value={editingShop.maxStaff} onChange={(e) => setEditingShop({ ...editingShop, maxStaff: Number(e.target.value) })} style={inputStyle} />
+                      <button type="submit" style={{ ...btnPrimary, background: '#10b981' }}>Save Changes</button>
+                    </form>
+                  </div>
+                )}
               </div>
             )}
 

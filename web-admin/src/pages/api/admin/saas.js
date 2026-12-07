@@ -289,6 +289,114 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, tenant: updated });
       }
 
+      if (action === 'UPDATE_SHOP') {
+        const tenantId = String(data.tenantId || '').trim();
+        if (!tenantId || tenantId === 'SUPPLIER-POOL') {
+          return res.status(400).json({ error: 'Valid shop tenantId is required.' });
+        }
+        const existing = await prisma.tenant.findUnique({ where: { id: tenantId } });
+        if (!existing) return res.status(404).json({ error: 'Shop not found.' });
+
+        const resolvedCfg = resolveMultiBusinessConfig({
+          primaryCategoryId: data.businessCategoryId || existing.businessCategoryId || 'CAT-01',
+          primaryBusinessTypeId: data.businessTypeId || existing.businessTypeId || 'BT_CAT01_GENERAL_STORE',
+          additionalCategoryIds: Array.isArray(data.additionalCategoryIds) ? data.additionalCategoryIds : (Array.isArray(existing.additionalCategoryIds) ? existing.additionalCategoryIds : []),
+          additionalBusinessTypeIds: Array.isArray(data.additionalBusinessTypeIds) ? data.additionalBusinessTypeIds : (Array.isArray(existing.additionalBusinessTypeIds) ? existing.additionalBusinessTypeIds : []),
+          explicitModules: Array.isArray(data.enabledModules) && data.enabledModules.length > 0 ? data.enabledModules : null
+        });
+
+        const nextEmail = data.ownerEmail ? String(data.ownerEmail).trim().toLowerCase() : existing.ownerEmail;
+        const nextName = data.name ? String(data.name).trim() : existing.name;
+
+        const updated = await prisma.$transaction(async (tx) => {
+          const t = await tx.tenant.update({
+            where: { id: tenantId },
+            data: {
+              name: nextName,
+              city: data.city !== undefined ? (data.city ? String(data.city).trim() : null) : existing.city,
+              ownerName: data.ownerName !== undefined ? (data.ownerName ? String(data.ownerName).trim() : null) : existing.ownerName,
+              ownerEmail: nextEmail,
+              whatsapp: data.whatsapp !== undefined ? (data.whatsapp ? String(data.whatsapp).trim() : null) : existing.whatsapp,
+              plan: data.plan ? String(data.plan) : existing.plan,
+              status: data.status && ['ACTIVE', 'TRIAL', 'GRACE', 'SUSPENDED'].includes(data.status) ? data.status : existing.status,
+              pricePkr: data.pricePkr !== undefined ? Number(data.pricePkr) : existing.pricePkr,
+              maxBranches: data.maxBranches !== undefined ? Number(data.maxBranches) : existing.maxBranches,
+              maxDevices: data.maxDevices !== undefined ? Number(data.maxDevices) : existing.maxDevices,
+              maxStaff: data.maxStaff !== undefined ? Number(data.maxStaff) : existing.maxStaff,
+              dueDate: data.dueDate !== undefined ? (data.dueDate || null) : existing.dueDate,
+              businessCategoryId: resolvedCfg.primaryCategoryId,
+              businessTypeId: resolvedCfg.primaryBusinessTypeId,
+              additionalCategoryIds: resolvedCfg.additionalCategoryIds,
+              additionalBusinessTypeIds: resolvedCfg.additionalBusinessTypeIds,
+              enabledModules: resolvedCfg.enabledModules,
+              mode: resolvedCfg.legacyMode
+            }
+          });
+
+          if (nextEmail) {
+            await tx.user.updateMany({
+              where: { tenantId, role: 'OWNER' },
+              data: { email: nextEmail, name: t.ownerName }
+            });
+          }
+
+          await tx.auditLog.create({
+            data: { tenantId, actorEmail: actor, action: 'SHOP_UPDATED', target: `${t.name} (${t.ownerEmail || '—'})` }
+          });
+          return t;
+        });
+        return res.status(200).json({ ok: true, tenant: updated });
+      }
+
+      if (action === 'DELETE_SHOP') {
+        const tenantId = String(data.tenantId || '').trim();
+        if (!tenantId || tenantId === 'SUPPLIER-POOL') {
+          return res.status(400).json({ error: 'Valid shop tenantId is required.' });
+        }
+        const existing = await prisma.tenant.findUnique({ where: { id: tenantId } });
+        if (!existing) return res.status(404).json({ error: 'Shop not found.' });
+
+        await prisma.$transaction(async (tx) => {
+          await tx.saleReturn.deleteMany({ where: { tenantId } });
+          await tx.saleItem.deleteMany({ where: { sale: { tenantId } } });
+          await tx.tender.deleteMany({ where: { sale: { tenantId } } });
+          await tx.sale.deleteMany({ where: { tenantId } });
+          await tx.stockMovement.deleteMany({ where: { tenantId } });
+          await tx.productIdentifier.deleteMany({ where: { tenantId } });
+          await tx.inventoryBatch.deleteMany({ where: { tenantId } });
+          await tx.serialItem.deleteMany({ where: { tenantId } });
+          await tx.variant.deleteMany({ where: { product: { tenantId } } });
+          await tx.product.deleteMany({ where: { tenantId } });
+          await tx.labelPrintJob.deleteMany({ where: { tenantId } });
+          await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrder: { tenantId } } });
+          await tx.purchaseOrder.deleteMany({ where: { tenantId } });
+          await tx.supplierInvoice.deleteMany({ where: { tenantId } });
+          await tx.supplierPayment.deleteMany({ where: { tenantId } });
+          await tx.tenantSupplier.deleteMany({ where: { tenantId } });
+          await tx.customer.deleteMany({ where: { tenantId } });
+          await tx.expense.deleteMany({ where: { tenantId } });
+          await tx.outboxEvent.deleteMany({ where: { tenantId } });
+          await tx.device.deleteMany({ where: { tenantId } });
+          await tx.aiProposal.deleteMany({ where: { tenantId } });
+          await tx.rentPayment.deleteMany({ where: { tenantId } });
+          await tx.supportTicket.deleteMany({ where: { tenantId } });
+          await tx.categoryChangeRequest.deleteMany({ where: { tenantId } });
+          await tx.whatsAppSession.deleteMany({ where: { tenantId } });
+          await tx.whatsAppMessageLog.deleteMany({ where: { tenantId } });
+          await tx.notification.deleteMany({ where: { tenantId } });
+          await tx.userBranch.deleteMany({ where: { branch: { tenantId } } });
+          await tx.user.deleteMany({ where: { tenantId } });
+          await tx.branch.deleteMany({ where: { tenantId } });
+          await tx.auditLog.deleteMany({ where: { tenantId } });
+          await tx.tenant.delete({ where: { id: tenantId } });
+          await tx.auditLog.create({
+            data: { actorEmail: actor, action: 'SHOP_DELETED', target: `${existing.name} (${existing.id})` }
+          });
+        }, { maxWait: 10000, timeout: 20000 });
+
+        return res.status(200).json({ ok: true, deletedId: tenantId });
+      }
+
       if (action === 'RECORD_RENT_PAYMENT') {
         const tenantId = String(data.tenantId || '');
         const amountPkr = Number(data.amountPkr || 0);
