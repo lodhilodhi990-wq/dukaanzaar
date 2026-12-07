@@ -357,42 +357,52 @@ export default async function handler(req, res) {
         if (!existing) return res.status(404).json({ error: 'Shop not found.' });
 
         await prisma.$transaction(async (tx) => {
-          await tx.saleReturn.deleteMany({ where: { tenantId } });
-          await tx.saleItem.deleteMany({ where: { sale: { tenantId } } });
-          await tx.tender.deleteMany({ where: { sale: { tenantId } } });
-          await tx.sale.deleteMany({ where: { tenantId } });
-          await tx.stockMovement.deleteMany({ where: { tenantId } });
-          await tx.productIdentifier.deleteMany({ where: { tenantId } });
-          await tx.inventoryBatch.deleteMany({ where: { tenantId } });
-          await tx.serialItem.deleteMany({ where: { tenantId } });
-          await tx.variant.deleteMany({ where: { product: { tenantId } } });
-          await tx.product.deleteMany({ where: { tenantId } });
-          await tx.labelPrintJob.deleteMany({ where: { tenantId } });
-          await tx.purchaseOrderItem.deleteMany({ where: { purchaseOrder: { tenantId } } });
-          await tx.purchaseOrder.deleteMany({ where: { tenantId } });
-          await tx.supplierInvoice.deleteMany({ where: { tenantId } });
-          await tx.supplierPayment.deleteMany({ where: { tenantId } });
-          await tx.tenantSupplier.deleteMany({ where: { tenantId } });
-          await tx.customer.deleteMany({ where: { tenantId } });
-          await tx.expense.deleteMany({ where: { tenantId } });
-          await tx.outboxEvent.deleteMany({ where: { tenantId } });
-          await tx.device.deleteMany({ where: { tenantId } });
-          await tx.aiProposal.deleteMany({ where: { tenantId } });
-          await tx.rentPayment.deleteMany({ where: { tenantId } });
-          await tx.supportTicket.deleteMany({ where: { tenantId } });
-          await tx.categoryChangeRequest.deleteMany({ where: { tenantId } });
-          await tx.whatsAppSession.deleteMany({ where: { tenantId } });
-          await tx.whatsAppMessageLog.deleteMany({ where: { tenantId } });
-          await tx.notification.deleteMany({ where: { tenantId } });
-          await tx.userBranch.deleteMany({ where: { branch: { tenantId } } });
-          await tx.user.deleteMany({ where: { tenantId } });
-          await tx.branch.deleteMany({ where: { tenantId } });
-          await tx.auditLog.deleteMany({ where: { tenantId } });
+          // Batch 1: leaf line-items, ledgers, identifiers, batches, outbox, logs
+          await Promise.all([
+            tx.saleReturn.deleteMany({ where: { tenantId } }),
+            tx.saleItem.deleteMany({ where: { sale: { tenantId } } }),
+            tx.tender.deleteMany({ where: { sale: { tenantId } } }),
+            tx.udhaarLedger.deleteMany({ where: { tenantId } }),
+            tx.stockMovement.deleteMany({ where: { tenantId } }),
+            tx.productIdentifier.deleteMany({ where: { tenantId } }),
+            tx.inventoryBatch.deleteMany({ where: { tenantId } }),
+            tx.serialItem.deleteMany({ where: { tenantId } }),
+            tx.purchaseOrderItem.deleteMany({ where: { purchaseOrder: { tenantId } } }),
+            tx.labelPrintJob.deleteMany({ where: { tenantId } }),
+            tx.outboxEvent.deleteMany({ where: { tenantId } }),
+            tx.device.deleteMany({ where: { tenantId } }),
+            tx.aiProposal.deleteMany({ where: { tenantId } }),
+            tx.rentPayment.deleteMany({ where: { tenantId } }),
+            tx.supportTicket.deleteMany({ where: { tenantId } }),
+            tx.categoryChangeRequest.deleteMany({ where: { tenantId } }),
+            tx.whatsAppSession.deleteMany({ where: { tenantId } }),
+            tx.whatsAppMessageLog.deleteMany({ where: { tenantId } }),
+            tx.notification.deleteMany({ where: { tenantId } }),
+            tx.auditLog.deleteMany({ where: { tenantId } })
+          ]);
+          // Batch 2: mid-level entities (variants, sales, POs, invoices, payments, customers, expenses, userBranches)
+          await Promise.all([
+            tx.variant.deleteMany({ where: { product: { tenantId } } }),
+            tx.sale.deleteMany({ where: { tenantId } }),
+            tx.purchaseOrder.deleteMany({ where: { tenantId } }),
+            tx.supplierInvoice.deleteMany({ where: { tenantId } }),
+            tx.supplierPayment.deleteMany({ where: { tenantId } }),
+            tx.tenantSupplier.deleteMany({ where: { tenantId } }),
+            tx.customer.deleteMany({ where: { tenantId } }),
+            tx.expense.deleteMany({ where: { tenantId } }),
+            tx.userBranch.deleteMany({ where: { OR: [{ branch: { tenantId } }, { user: { tenantId } }] } })
+          ]);
+          // Batch 3: products, users, branches
+          await Promise.all([
+            tx.product.deleteMany({ where: { tenantId } }),
+            tx.user.deleteMany({ where: { tenantId } }),
+            tx.branch.deleteMany({ where: { tenantId } })
+          ]);
           await tx.tenant.delete({ where: { id: tenantId } });
           await tx.auditLog.create({
             data: { actorEmail: actor, action: 'SHOP_DELETED', target: `${existing.name} (${existing.id})` }
           });
-        }, { maxWait: 10000, timeout: 20000 });
+        }, { maxWait: 10000, timeout: 25000 });
 
         return res.status(200).json({ ok: true, deletedId: tenantId });
       }

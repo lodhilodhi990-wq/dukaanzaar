@@ -70,6 +70,7 @@ function SaasDashboard({ user, signOutUser }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('ALL');
   const [editingShop, setEditingShop] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
 
   const [rentForm, setRentForm] = useState({ tenantId: '', amountPkr: '2500', method: 'EASYPAISA', reference: '', period: '2026-12' });
   const [ticketForm, setTicketForm] = useState({ tenantId: '', subject: '', message: '', priority: 'NORMAL' });
@@ -353,16 +354,32 @@ function SaasDashboard({ user, signOutUser }) {
                           <button onClick={() => runAdminAction('UPDATE_SHOP_STATUS', { tenantId: t.id, status: 'GRACE' }, `Set ${t.name} to GRACE`)} style={{ ...btnPrimary, background: '#64748b', padding: '4px 10px', fontSize: '11px' }}>
                             Grace
                           </button>
-                          <button
-                            onClick={() => {
-                              if (typeof window === 'undefined' || window.confirm(`Permanently delete "${t.name}" (${t.ownerEmail || t.id}) and all its products, sales, and users?`)) {
-                                runAdminAction('DELETE_SHOP', { tenantId: t.id }, `Deleted ${t.name}`);
-                              }
-                            }}
-                            style={{ ...btnPrimary, background: '#dc2626', padding: '4px 10px', fontSize: '11px' }}
-                          >
-                            🗑️ Delete
-                          </button>
+                          {confirmDeleteId === t.id ? (
+                            <>
+                              <button
+                                onClick={async () => {
+                                  setConfirmDeleteId(null);
+                                  await runAdminAction('DELETE_SHOP', { tenantId: t.id }, `Deleted ${t.name}`);
+                                }}
+                                style={{ ...btnPrimary, background: '#991b1b', padding: '4px 10px', fontSize: '11px' }}
+                              >
+                                ✓ Confirm Delete
+                              </button>
+                              <button
+                                onClick={() => setConfirmDeleteId(null)}
+                                style={{ ...btnPrimary, background: '#64748b', padding: '4px 10px', fontSize: '11px' }}
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              onClick={() => setConfirmDeleteId(t.id)}
+                              style={{ ...btnPrimary, background: '#dc2626', padding: '4px 10px', fontSize: '11px' }}
+                            >
+                              🗑️ Delete
+                            </button>
+                          )}
                         </td>
                       </tr>
                       );
