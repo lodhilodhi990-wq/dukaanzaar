@@ -344,33 +344,102 @@ export default function ShopOnboardingWizard({
           </div>
 
           <div>
-            <div style={{ fontSize: '12px', fontWeight: 800, marginBottom: '6px', color: '#0f172a' }}>
-              2. Primary Business Type in {primaryCatObj?.name || form.primaryCategoryId} ({primaryCatTypes.length})
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '6px' }}>
+              <div style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
+                2. Select Business Type(s) in {primaryCatObj?.name || form.primaryCategoryId} ({primaryCatTypes.length}) — Click multiple to combine in one shop
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const catTypeIds = primaryCatTypes.map((t) => t.id);
+                  if (catTypeIds.length === 0) return;
+                  const allSelected = catTypeIds.every(
+                    (id) => id === form.primaryBusinessTypeId || form.additionalBusinessTypeIds.includes(id)
+                  );
+                  if (allSelected) {
+                    setForm((p) => ({
+                      ...p,
+                      additionalBusinessTypeIds: p.additionalBusinessTypeIds.filter((id) => !catTypeIds.includes(id) || id === p.primaryBusinessTypeId),
+                      explicitModules: null
+                    }));
+                  } else {
+                    const primary = catTypeIds.includes(form.primaryBusinessTypeId) ? form.primaryBusinessTypeId : catTypeIds[0];
+                    const merged = Array.from(new Set([...form.additionalBusinessTypeIds, ...catTypeIds])).filter((id) => id !== primary);
+                    setForm((p) => ({
+                      ...p,
+                      primaryBusinessTypeId: primary,
+                      additionalBusinessTypeIds: merged,
+                      explicitModules: null
+                    }));
+                  }
+                }}
+                style={{ ...btnSecondary, padding: '4px 10px', fontSize: '11px' }}
+              >
+                {primaryCatTypes.length > 0 && primaryCatTypes.every((t) => t.id === form.primaryBusinessTypeId || form.additionalBusinessTypeIds.includes(t.id))
+                  ? 'Clear Category Multi-Select'
+                  : `✓ Select All ${primaryCatTypes.length} in Category`}
+              </button>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {primaryCatTypes.map((bt) => {
-                const selected = bt.id === form.primaryBusinessTypeId;
+                const isPrimary = bt.id === form.primaryBusinessTypeId;
+                const isSecondary = form.additionalBusinessTypeIds.includes(bt.id);
+                const selected = isPrimary || isSecondary;
                 return (
                   <button
                     key={bt.id}
                     type="button"
                     data-testid={`bt-chip-${bt.id}`}
-                    onClick={() => setForm((p) => ({ ...p, primaryBusinessTypeId: bt.id, explicitModules: null }))}
+                    onClick={() => {
+                      if (isPrimary) {
+                        // Promote first secondary if available, else keep primary
+                        const sameCatSec = form.additionalBusinessTypeIds.find((id) => allTypes.find((t) => t.id === id)?.categoryId === form.primaryCategoryId);
+                        if (sameCatSec) {
+                          setForm((p) => ({
+                            ...p,
+                            primaryBusinessTypeId: sameCatSec,
+                            additionalBusinessTypeIds: p.additionalBusinessTypeIds.filter((id) => id !== sameCatSec),
+                            explicitModules: null
+                          }));
+                        }
+                      } else if (isSecondary) {
+                        setForm((p) => ({
+                          ...p,
+                          additionalBusinessTypeIds: p.additionalBusinessTypeIds.filter((id) => id !== bt.id),
+                          explicitModules: null
+                        }));
+                      } else if (!form.primaryBusinessTypeId) {
+                        setForm((p) => ({ ...p, primaryBusinessTypeId: bt.id, explicitModules: null }));
+                      } else {
+                        setForm((p) => ({
+                          ...p,
+                          additionalBusinessTypeIds: [...p.additionalBusinessTypeIds, bt.id],
+                          explicitModules: null
+                        }));
+                      }
+                    }}
                     style={{
                       padding: '7px 12px',
                       borderRadius: '99px',
                       border: selected ? '2px solid #0644ce' : '1px solid #cbd5e1',
-                      background: selected ? '#0644ce' : '#f8fafc',
+                      background: isPrimary ? '#0644ce' : isSecondary ? '#2563eb' : '#f8fafc',
                       color: selected ? '#fff' : '#0f172a',
                       fontSize: '12px',
                       fontWeight: 700,
                       cursor: 'pointer'
                     }}
                   >
-                    {bt.name}
+                    {isPrimary ? '★ ' : isSecondary ? '✓ ' : ''}{bt.name}
                   </button>
                 );
               })}
+            </div>
+            <div style={{ marginTop: '8px', fontSize: '11px', color: '#047857', fontWeight: 700 }}>
+              Active in this shop ({1 + form.additionalBusinessTypeIds.length}):{' '}
+              {[form.primaryBusinessTypeId, ...form.additionalBusinessTypeIds]
+                .filter(Boolean)
+                .map((id) => allTypes.find((t) => t.id === id)?.name || id)
+                .join(' + ')}
             </div>
           </div>
 

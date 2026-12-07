@@ -73,6 +73,7 @@ export default async function handler(req, res) {
       RESTAURANT: 'BT_CAT05_RESTAURANT'
     };
     const effectiveBt = overrideBusinessTypeId || tenant?.businessTypeId || LEGACY_MAP[String(tenant?.mode || '').toUpperCase()] || null;
+    const effectiveAdditionalBts = Array.isArray(tenant?.additionalBusinessTypeIds) ? tenant.additionalBusinessTypeIds : [];
     const effectiveModules = overrideModules || (Array.isArray(tenant?.enabledModules) ? tenant.enabledModules : []);
 
     const result = searchSmartAutocomplete({
@@ -80,6 +81,7 @@ export default async function handler(req, res) {
       tenantProducts,
       extraGlobalTemplates: normalizedDbCustom,
       businessTypeId: effectiveBt,
+      additionalBusinessTypeIds: effectiveAdditionalBts,
       enabledModules: effectiveModules,
       limit
     });

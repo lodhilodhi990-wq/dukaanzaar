@@ -82,6 +82,7 @@ export default function InventoryLabelsPanel({
       query: q,
       tenantProducts: products || [],
       businessTypeId: shop?.businessTypeId,
+      additionalBusinessTypeIds: Array.isArray(shop?.additionalBusinessTypeIds) ? shop.additionalBusinessTypeIds : [],
       enabledModules: activeModules,
       limit: 12
     });

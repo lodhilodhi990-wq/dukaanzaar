@@ -71,6 +71,7 @@ export default function PosTerminalPanel({
       query: q,
       tenantProducts: products || [],
       businessTypeId: shop?.businessTypeId,
+      additionalBusinessTypeIds: Array.isArray(shop?.additionalBusinessTypeIds) ? shop.additionalBusinessTypeIds : [],
       enabledModules: shop?.enabledModules || [],
       limit: 12
     });

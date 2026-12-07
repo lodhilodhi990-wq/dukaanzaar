@@ -178,23 +178,37 @@ export function scoreCandidateMatch(queryNorm, candidate) {
   return finalScore;
 }
 
-export function resolveShopScope(businessTypeId, enabledModules = []) {
-  const bt = businessTypeId ? getBusinessTypeById(businessTypeId) : null;
-  if (bt && (bt.code === 'BT_CAT25_MULTI_CATEGORY_STORE' || bt.code === 'BT_CAT25_CUSTOM_SHOP')) {
-    return { unrestricted: true, requiresSetup: false, bt, btCode: bt.code, activeModules: new Set(), explicitModules: new Set() };
+export function resolveShopScope(businessTypeId, enabledModules = [], additionalBusinessTypeIds = []) {
+  const allBtIds = Array.from(new Set([businessTypeId, ...(additionalBusinessTypeIds || [])].filter(Boolean)));
+  const resolvedBts = allBtIds.map((id) => getBusinessTypeById(id)).filter(Boolean);
+  const bt = resolvedBts[0] || (businessTypeId ? getBusinessTypeById(businessTypeId) : null);
+  if (resolvedBts.some((b) => b.code === 'BT_CAT25_MULTI_CATEGORY_STORE' || b.code === 'BT_CAT25_CUSTOM_SHOP')) {
+    return { unrestricted: true, requiresSetup: false, bt, btCode: bt.code, btCodes: new Set(), catCodes: new Set(), activeModules: new Set(), explicitModules: new Set() };
   }
   const activeModules = new Set(
-    [...(enabledModules || []), ...(bt?.enabledModules || [])].map((m) => String(m).toUpperCase()).filter(Boolean)
+    [
+      ...(enabledModules || []),
+      ...resolvedBts.flatMap((b) => b.enabledModules || [])
+    ].map((m) => String(m).toUpperCase()).filter(Boolean)
   );
   const explicitModules = new Set((enabledModules || []).map((m) => String(m).toUpperCase()).filter(Boolean));
+  const btCodes = new Set(
+    [
+      ...resolvedBts.map((b) => b.code),
+      ...allBtIds.map((id) => String(id).toUpperCase())
+    ].filter(Boolean)
+  );
+  const catCodes = new Set(resolvedBts.map((b) => b.categoryCode).filter(Boolean));
   if (!bt && activeModules.size === 0) {
-    return { unrestricted: false, requiresSetup: true, bt: null, btCode: '', activeModules, explicitModules };
+    return { unrestricted: false, requiresSetup: true, bt: null, btCode: '', btCodes, catCodes, activeModules, explicitModules };
   }
   return {
     unrestricted: false,
     requiresSetup: false,
     bt,
     btCode: bt?.code || String(businessTypeId || '').toUpperCase(),
+    btCodes,
+    catCodes,
     activeModules,
     explicitModules
   };
@@ -203,14 +217,16 @@ export function resolveShopScope(businessTypeId, enabledModules = []) {
 export function isTemplateAllowedForScope(template, scope) {
   if (scope.requiresSetup) return false;
   if (scope.unrestricted) return true;
-  if (scope.btCode && Array.isArray(template.businessTypeIds) && template.businessTypeIds.includes(scope.btCode)) {
-    return true;
+  if (Array.isArray(template.businessTypeIds)) {
+    for (const id of template.businessTypeIds) {
+      if (scope.btCodes?.has(id) || id === scope.btCode) return true;
+    }
   }
   if (Array.isArray(template.moduleCodes)) {
     for (const mc of template.moduleCodes) {
       if (!scope.activeModules.has(mc)) continue;
       if (!scope.bt) return true;
-      if (template.categoryCode === scope.bt.categoryCode) return true;
+      if (scope.catCodes?.has(template.categoryCode) || template.categoryCode === scope.bt.categoryCode) return true;
       if (scope.explicitModules.has(mc) && ['DIGITAL_SERVICES', 'REPAIR_SHOP', 'SALON', 'RENTAL', 'WHOLESALE'].includes(mc)) {
         return true;
       }
@@ -228,6 +244,7 @@ export function searchSmartAutocomplete({
   tenantProducts = [],
   extraGlobalTemplates = [],
   businessTypeId = null,
+  additionalBusinessTypeIds = [],
   enabledModules = [],
   limit = 15
 }) {
@@ -279,7 +296,7 @@ export function searchSmartAutocomplete({
 
   // Tier 2: Verified Universal Catalogue strictly scoped to Business Type & Enabled Modules
   // Zero fabricated global prices (`suggestedPrice: null`, `suggestedCost: null`)!
-  const shopScope = resolveShopScope(businessTypeId, enabledModules);
+  const shopScope = resolveShopScope(businessTypeId, enabledModules, additionalBusinessTypeIds);
   if (!shopScope.requiresSetup) {
     const memCat = getInMemoryCatalogue();
     const universalPool = extraGlobalTemplates.length > 0 ? [...extraGlobalTemplates, ...memCat] : memCat;

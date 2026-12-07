@@ -307,13 +307,16 @@ function SaasDashboard({ user, signOutUser }) {
                   <tbody>
                     {tenants.map((t) => {
                       const btObj = getBusinessTypeById(t.businessTypeId);
+                      const secTypes = Array.isArray(t.additionalBusinessTypeIds)
+                        ? t.additionalBusinessTypeIds.map((id) => getBusinessTypeById(id)?.name || id)
+                        : [];
                       const mods = Array.isArray(t.enabledModules) ? t.enabledModules.join(', ') : '';
                       return (
                       <tr key={t.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
                         <td style={{ padding: '8px', fontWeight: 700 }}>{t.name}<div style={{ fontSize: '11px', color: '#64748b' }}>{t.city || 'PK'} • {t.id}</div></td>
                         <td>{t.ownerEmail || '—'}</td>
                         <td>
-                          <strong>{btObj?.name || t.businessTypeId || t.mode}</strong>
+                          <strong>{btObj?.name || t.businessTypeId || t.mode}{secTypes.length > 0 ? ` + ${secTypes.join(', ')}` : ''}</strong>
                           <div style={{ fontSize: '11px', color: '#64748b' }}>{t.businessCategoryId || t.mode}{mods ? ` • ${mods}` : ''}</div>
                         </td>
                         <td>{t.plan} (Rs. {t.pricePkr})<div style={{ fontSize: '11px', color: '#64748b' }}>{t.maxBranches} Branches • {t.maxDevices} Devices</div></td>
@@ -329,6 +332,7 @@ function SaasDashboard({ user, signOutUser }) {
                               whatsapp: t.whatsapp || '',
                               businessCategoryId: t.businessCategoryId || 'CAT-01',
                               businessTypeId: t.businessTypeId || '',
+                              additionalBusinessTypeIds: Array.isArray(t.additionalBusinessTypeIds) ? t.additionalBusinessTypeIds : [],
                               plan: t.plan || 'MONTHLY_RENT',
                               status: t.status || 'ACTIVE',
                               pricePkr: Number(t.pricePkr || 2500),
@@ -439,6 +443,36 @@ function SaasDashboard({ user, signOutUser }) {
                       <input type="number" placeholder="Max Branches" value={editingShop.maxBranches} onChange={(e) => setEditingShop({ ...editingShop, maxBranches: Number(e.target.value) })} style={inputStyle} />
                       <input type="number" placeholder="Max Devices" value={editingShop.maxDevices} onChange={(e) => setEditingShop({ ...editingShop, maxDevices: Number(e.target.value) })} style={inputStyle} />
                       <input type="number" placeholder="Max Staff" value={editingShop.maxStaff} onChange={(e) => setEditingShop({ ...editingShop, maxStaff: Number(e.target.value) })} style={inputStyle} />
+                      <div style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                        <span style={{ fontSize: '12px', fontWeight: 700 }}>Additional Business Types in Shop:</span>
+                        {btList.filter((b) => b.id !== editingShop.businessTypeId && b.categoryId === editingShop.businessCategoryId).map((b) => {
+                          const checked = (editingShop.additionalBusinessTypeIds || []).includes(b.id);
+                          return (
+                            <button
+                              key={b.id}
+                              type="button"
+                              onClick={() => setEditingShop((prev) => ({
+                                ...prev,
+                                additionalBusinessTypeIds: checked
+                                  ? (prev.additionalBusinessTypeIds || []).filter((id) => id !== b.id)
+                                  : [...(prev.additionalBusinessTypeIds || []), b.id]
+                              }))}
+                              style={{
+                                padding: '4px 10px',
+                                borderRadius: '99px',
+                                border: checked ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                                background: checked ? '#2563eb' : '#fff',
+                                color: checked ? '#fff' : '#0f172a',
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              {checked ? '✓ ' : '+ '}{b.name}
+                            </button>
+                          );
+                        })}
+                      </div>
                       <button type="submit" style={{ ...btnPrimary, background: '#10b981' }}>Save Changes</button>
                     </form>
                   </div>
