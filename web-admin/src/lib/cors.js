@@ -1,13 +1,14 @@
 const ALLOWED_ORIGINS = new Set([
   'https://dukaanzaar.web.app',
   'https://dukaanzaar.firebaseapp.com',
-  'https://dukaanzaar.netlify.app',
+  'https://dukaanzaar.vercel.app',
+  ...(process.env.NEXT_PUBLIC_PORTAL_ORIGIN ? [process.env.NEXT_PUBLIC_PORTAL_ORIGIN.replace(/\/+$/, '')] : []),
   'http://localhost:3000'
 ]);
 
 /**
  * Applies strict origin-allowlisted CORS headers for authenticated cross-origin
- * calls (e.g., Super Admin SaaS Panel on Firebase Hosting -> Netlify APIs).
+ * calls (e.g., Super Admin SaaS Panel on Firebase Hosting -> Vercel APIs).
  * Returns true if the request was an OPTIONS preflight that has been ended.
  */
 export function applyAdminCors(req, res) {

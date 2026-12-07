@@ -1192,7 +1192,7 @@ public final class MainActivity extends Activity {
                 String idToken = fbJson.optString("idToken", "");
 
                 // 2. Verify this Gmail is provisioned by Super Admin in SaaS Panel
-                URL verifyUrl = new URL("https://dukaanzaar.netlify.app/api/auth/verify?role=merchant");
+                URL verifyUrl = new URL("https://dukaanzaar.vercel.app/api/auth/verify?role=merchant");
                 HttpURLConnection vConn = (HttpURLConnection) verifyUrl.openConnection();
                 vConn.setRequestMethod("GET");
                 vConn.setRequestProperty("Authorization", "Bearer " + idToken);
@@ -1468,7 +1468,7 @@ public final class MainActivity extends Activity {
 
         secondaryButton(content, "📱 Pair Shop WhatsApp via QR Code", () -> {
             String shopId = store.getSetting("tenant_id", "SHOP-101");
-            String portalUrl = "https://dukaanzaar.netlify.app/merchant";
+            String portalUrl = "https://dukaanzaar.vercel.app/merchant";
             new AlertDialog.Builder(this)
                     .setTitle("WhatsApp Session & QR Pairing")
                     .setMessage("Connect your Shop WhatsApp without Meta Account:\n\n1. Open Merchant Portal:\n" + portalUrl + "\n\n2. Go to Customer Udhaar -> Click 'Generate WhatsApp QR Code'.\n\n3. Scan QR Code using WhatsApp -> Linked Devices.\n\nTenant Session ID: " + shopId)

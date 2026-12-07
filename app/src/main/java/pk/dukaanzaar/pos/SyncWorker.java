@@ -23,7 +23,7 @@ import org.json.JSONObject;
 public class SyncWorker extends Worker {
 
     static final String DEFAULT_SYNC_BASE_URL = "http://10.0.2.2:3000/api/sync";
-    static final String DEFAULT_PROD_SYNC_BASE_URL = "https://dukaanzaar.netlify.app/api/sync";
+    static final String DEFAULT_PROD_SYNC_BASE_URL = "https://dukaanzaar.vercel.app/api/sync";
     private static final long BASE_BACKOFF_MS = 30_000L;
     private static final long MAX_BACKOFF_MS = 3_600_000L;
     private static final int MAX_PULL_PAGES = 20;
