@@ -25,9 +25,16 @@ model Tenant {
   subscriptionExpiresAt DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
-  businessCategoryId    String?
-  businessTypeId        String?
-  enabledModules        Json      @default("[]")
+  businessCategoryId        String?
+  businessTypeId            String?
+  additionalCategoryIds     Json      @default("[]")
+  additionalBusinessTypeIds Json      @default("[]")
+  businessConfig            Json?
+  idempotencyKey            String?   @unique
+  registryVersion           String    @default("3.0.0")
+  maxStaff                  Int       @default(5)
+  discountPkr               Int       @default(0)
+  enabledModules            Json      @default("[]")
   currency              String    @default("PKR")
   language              String    @default("en")
   theme                 String    @default("blue")
@@ -63,6 +70,7 @@ model Tenant {
   labelPrintJobs    LabelPrintJob[]
   aiProposals       AiProposal[]
   devices           Device[]
+  categoryRequests  CategoryChangeRequest[]
 }
 
 model Branch {
@@ -754,4 +762,26 @@ model Device {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId])
+}
+
+model CategoryChangeRequest {
+  id                        String   @id @default(uuid())
+  tenantId                  String
+  requestedByEmail          String
+  primaryCategoryId         String
+  primaryBusinessTypeId     String
+  additionalCategoryIds     Json     @default("[]")
+  additionalBusinessTypeIds Json     @default("[]")
+  requestedModules          Json     @default("[]")
+  reason                    String?
+  status                    String   @default("PENDING") // PENDING, APPROVED, REJECTED
+  reviewedByEmail           String?
+  reviewNote                String?
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, status])
+  @@map("category_change_requests")
 }

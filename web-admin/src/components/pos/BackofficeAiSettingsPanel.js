@@ -271,9 +271,31 @@ export default function BackofficeAiSettingsPanel({
             })}
           </div>
 
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={saveOnboarding} style={{ flex: 1, padding: 11, borderRadius: 8, border: 'none', background: theme.primary, color: '#fff', fontWeight: 800, cursor: 'pointer' }}>Save Business Configuration</button>
-            <button onClick={downloadOfflinePack} disabled={downloadingOffline} style={{ flex: 1, padding: 11, borderRadius: 8, border: 'none', background: theme.success, color: '#fff', fontWeight: 800, cursor: 'pointer' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button onClick={saveOnboarding} style={{ flex: 1, minWidth: 160, padding: 11, borderRadius: 8, border: 'none', background: theme.primary, color: '#fff', fontWeight: 800, cursor: 'pointer' }}>Save Business Configuration</button>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await apiFetch('/api/merchant/business-change-request', {
+                    method: 'POST',
+                    body: {
+                      primaryCategoryId: selCatId,
+                      primaryBusinessTypeId: selTypeId,
+                      requestedModules: selModules,
+                      reason: 'Requested via Merchant Shop Setup'
+                    }
+                  });
+                  notify('Category change request submitted for Super Admin approval!', 'success');
+                } catch (e) {
+                  notify(e.message || 'Request failed', 'danger');
+                }
+              }}
+              style={{ flex: 1, minWidth: 160, padding: 11, borderRadius: 8, border: `1px solid ${theme.primary}`, background: theme.surfaceAlt, color: theme.primary, fontWeight: 800, cursor: 'pointer' }}
+            >
+              📩 Request Admin Approval
+            </button>
+            <button onClick={downloadOfflinePack} disabled={downloadingOffline} style={{ flex: 1, minWidth: 160, padding: 11, borderRadius: 8, border: 'none', background: theme.success, color: '#fff', fontWeight: 800, cursor: 'pointer' }}>
               {downloadingOffline ? 'Downloading...' : '⬇ Sync Offline Catalogue'}
             </button>
           </div>

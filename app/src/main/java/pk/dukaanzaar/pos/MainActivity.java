@@ -1220,6 +1220,9 @@ public final class MainActivity extends Activity {
                 String mode = vJson.optString("mode", "TECH");
                 String catId = vJson.optString("businessCategoryId", "");
                 String btId = vJson.optString("businessTypeId", "");
+                String regVer = vJson.optString("registryVersion", "3.0.0");
+                JSONArray addCatsArr = vJson.optJSONArray("additionalCategoryIds");
+                JSONArray addTypesArr = vJson.optJSONArray("additionalBusinessTypeIds");
                 JSONArray modsArr = vJson.optJSONArray("enabledModules");
                 StringBuilder modsCsv = new StringBuilder();
                 if (modsArr != null) {
@@ -1233,8 +1236,11 @@ public final class MainActivity extends Activity {
                 store.setSetting("tenant_id", tenantId);
                 store.setSetting("shop_display_name", shopName);
                 store.setSetting("business_mode", mode);
+                store.setSetting("registry_version", regVer);
                 if (!catId.isEmpty()) store.setSetting("business_category_id", catId);
                 if (!btId.isEmpty()) store.setSetting("business_type_id", btId);
+                if (addCatsArr != null) store.setSetting("additional_category_ids", addCatsArr.toString());
+                if (addTypesArr != null) store.setSetting("additional_business_type_ids", addTypesArr.toString());
                 if (modsCsv.length() > 0) store.setSetting("enabled_modules", modsCsv.toString());
                 store.setSetting("user_email", email);
                 store.setSetting("user_role", vJson.optString("role", "OWNER"));

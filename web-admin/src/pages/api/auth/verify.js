@@ -34,7 +34,10 @@ export default async function handler(req, res) {
     mode: t?.mode || null,
     businessCategoryId: t?.businessCategoryId || null,
     businessTypeId: t?.businessTypeId || null,
+    additionalCategoryIds: Array.isArray(t?.additionalCategoryIds) ? t.additionalCategoryIds : [],
+    additionalBusinessTypeIds: Array.isArray(t?.additionalBusinessTypeIds) ? t.additionalBusinessTypeIds : [],
     enabledModules: Array.isArray(t?.enabledModules) ? t.enabledModules : [],
+    registryVersion: t?.registryVersion || '3.0.0',
     supplierId: authCtx.supplier?.id || null,
     supplierName: authCtx.supplier?.name || null
   });

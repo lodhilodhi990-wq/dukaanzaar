@@ -11,8 +11,10 @@ fs.rmSync(outDir, { recursive: true, force: true });
 
 fs.mkdirSync(path.join(stageDir, 'src'), { recursive: true });
 
-// Copy only shared client components, firebase/api libs, and dedicated Super Admin SaaS pages
+// Copy only shared client components, taxonomy data, firebase/api libs, and dedicated Super Admin SaaS pages
 fs.cpSync(path.join(root, 'src', 'components'), path.join(stageDir, 'src', 'components'), { recursive: true });
+fs.mkdirSync(path.join(stageDir, 'src', 'data'), { recursive: true });
+fs.copyFileSync(path.join(root, 'src', 'data', 'businessTaxonomy.js'), path.join(stageDir, 'src', 'data', 'businessTaxonomy.js'));
 fs.cpSync(path.join(root, 'src', 'lib'), path.join(stageDir, 'src', 'lib'), { recursive: true });
 fs.cpSync(path.join(root, 'firebase-saas-pages'), path.join(stageDir, 'src', 'pages'), { recursive: true });
 

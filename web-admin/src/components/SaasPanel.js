@@ -4,6 +4,13 @@ import { doc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { apiFetch } from '../lib/apiClient';
 import AuthGate from './AuthGate';
+import ShopOnboardingWizard from './ShopOnboardingWizard';
+import {
+  BUSINESS_CATEGORIES,
+  BUSINESS_TYPES,
+  SPECIALIZED_MODULES,
+  getBusinessTypeById
+} from '../lib/businessRegistry';
 
 function getSaasApiOrigin() {
   if (process.env.NEXT_PUBLIC_SAAS_API_ORIGIN) {
@@ -31,16 +38,6 @@ function getPublicPortalOrigin() {
   return '';
 }
 
-const BUSINESS_MODES = [
-  { code: 'TECH', name: 'Tech & Mobile Accessories', desc: 'Cables, chargers, warranty, IMEI/serial, Type-C variants' },
-  { code: 'GENERAL', name: 'General Store / Kiryana', desc: 'Grocery, barcode, piece/pack/carton, gram/kg pricing' },
-  { code: 'MEDICAL', name: 'Medical Store / Pharmacy', desc: 'Batch, expiry blocking, strength/form, strip/box' },
-  { code: 'GARMENTS', name: 'Garments & Shoes', desc: 'Size, color, style & independent variant stock' },
-  { code: 'BAKERY', name: 'Bakery & Mithai', desc: 'Weight pricing, recipes, ingredients & wastage' },
-  { code: 'RESTAURANT', name: 'Restaurant & Cafe', desc: 'Menu, modifiers, table/takeaway & kitchen tickets' },
-  { code: 'CUSTOM', name: 'Custom Business', desc: 'Owner-defined categories, custom fields & units' }
-];
-
 const MENU_ITEMS = [
   { id: 'overview', label: 'Overview & Revenue', icon: '📊' },
   { id: 'shops', label: 'All Shops Directory', icon: '🏪' },
@@ -50,10 +47,9 @@ const MENU_ITEMS = [
   { id: 'ai_agent', label: 'WhatsApp QR & Worker', icon: '🤖' },
   { id: 'whatsapp', label: 'WhatsApp Rent Alerts', icon: '💬' },
   { id: 'support', label: 'Support Tickets', icon: '🎫' },
-  { id: 'taxonomy', label: 'Categories & Types (25×175)', icon: '🗂️' },
+  { id: 'taxonomy', label: 'Business Management (25×175)', icon: '🗂️' },
   { id: 'catalogue', label: 'Universal Catalogue & AI Review', icon: '📚' },
   { id: 'devices', label: 'POS Devices & Sync Health', icon: '📱' },
-  { id: 'modes', label: 'Business Modes (7)', icon: '🧩' },
   { id: 'logs', label: 'Platform Audit Logs', icon: '📜' }
 ];
 
@@ -102,8 +98,10 @@ function SaasDashboard({ user, signOutUser }) {
   const [connectedPhone, setConnectedPhone] = useState(null);
   const [gatewayError, setGatewayError] = useState('');
   const [salesWhatsapp, setSalesWhatsapp] = useState('+923001234567');
-  const [catList, setCatList] = useState([]);
-  const [btList, setBtList] = useState([]);
+  const [catList, setCatList] = useState(BUSINESS_CATEGORIES);
+  const [btList, setBtList] = useState(BUSINESS_TYPES);
+  const [modList, setModList] = useState(SPECIALIZED_MODULES);
+  const [newCat, setNewCat] = useState({ code: '', name: '', urduName: '', icon: '🏪' });
   const [newBt, setNewBt] = useState({ categoryId: 'CAT-01', name: '', defaultUnits: 'pcs,pack', enabledModules: 'GROCERY' });
   const [newGlobalProd, setNewGlobalProd] = useState({ name: '', brand: '', categoryCode: 'CAT-01', defaultUnit: 'pcs' });
 
@@ -112,14 +110,14 @@ function SaasDashboard({ user, signOutUser }) {
     setError('');
     try {
       const origin = getSaasApiOrigin();
-      const [res, catRes, btRes] = await Promise.all([
+      const [res, regRes] = await Promise.all([
         apiFetch(`${origin}/api/admin/saas`),
-        apiFetch(`${origin}/api/business/categories`).catch(() => ({ categories: [] })),
-        apiFetch(`${origin}/api/business/types`).catch(() => ({ types: [] }))
+        apiFetch(`${origin}/api/business/registry`).catch(() => null)
       ]);
       setData(res);
-      setCatList(catRes.categories || []);
-      setBtList(btRes.types || []);
+      if (regRes?.categories?.length) setCatList(regRes.categories);
+      if (regRes?.types?.length) setBtList(regRes.types);
+      if (regRes?.modules?.length) setModList(regRes.modules);
       const map = {};
       for (const p of res.plans || []) {
         map[p.code] = { ...p };
@@ -318,13 +316,19 @@ function SaasDashboard({ user, signOutUser }) {
                   </select>
                 </div>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-                  <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}><th style={{ padding: '8px' }}>Shop</th><th>Owner</th><th>Mode</th><th>Plan & Limits</th><th>Status</th><th>Actions</th></tr></thead>
+                  <thead><tr style={{ background: '#f8fafc', textAlign: 'left' }}><th style={{ padding: '8px' }}>Shop</th><th>Owner</th><th>Category & Type</th><th>Plan & Limits</th><th>Status</th><th>Actions</th></tr></thead>
                   <tbody>
-                    {tenants.map((t) => (
+                    {tenants.map((t) => {
+                      const btObj = getBusinessTypeById(t.businessTypeId);
+                      const mods = Array.isArray(t.enabledModules) ? t.enabledModules.join(', ') : '';
+                      return (
                       <tr key={t.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
                         <td style={{ padding: '8px', fontWeight: 700 }}>{t.name}<div style={{ fontSize: '11px', color: '#64748b' }}>{t.city || 'PK'} • {t.id}</div></td>
                         <td>{t.ownerEmail || '—'}</td>
-                        <td>{t.mode}</td>
+                        <td>
+                          <strong>{btObj?.name || t.businessTypeId || t.mode}</strong>
+                          <div style={{ fontSize: '11px', color: '#64748b' }}>{t.businessCategoryId || t.mode}{mods ? ` • ${mods}` : ''}</div>
+                        </td>
                         <td>{t.plan} (Rs. {t.pricePkr})<div style={{ fontSize: '11px', color: '#64748b' }}>{t.maxBranches} Branches • {t.maxDevices} Devices</div></td>
                         <td style={{ fontWeight: 700 }}>{t.status}</td>
                         <td style={{ display: 'flex', gap: '6px', padding: '8px 0', flexWrap: 'wrap' }}>
@@ -333,36 +337,22 @@ function SaasDashboard({ user, signOutUser }) {
                           <button onClick={() => runAdminAction('UPDATE_SHOP_STATUS', { tenantId: t.id, status: 'GRACE' }, `Set ${t.name} to GRACE`)} style={{ ...btnPrimary, background: '#f59e0b', padding: '4px 10px', fontSize: '11px' }}>Grace</button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             )}
 
             {activeTab === 'create' && (
-              <div style={cardStyle}>
-                <h3 style={{ marginTop: 0 }}>Onboard New Shop Tenant</h3>
-                <form onSubmit={(e) => { e.preventDefault(); runAdminAction('ONBOARD_SHOP', newShop, 'New shop onboarded in PostgreSQL!'); }} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-                  <input placeholder="Shop Name*" value={newShop.name} onChange={(e) => setNewShop({ ...newShop, name: e.target.value })} required style={inputStyle} />
-                  <input placeholder="City" value={newShop.city} onChange={(e) => setNewShop({ ...newShop, city: e.target.value })} style={inputStyle} />
-                  <input placeholder="Owner Name" value={newShop.ownerName} onChange={(e) => setNewShop({ ...newShop, ownerName: e.target.value })} style={inputStyle} />
-                  <input type="email" placeholder="Owner Email*" value={newShop.ownerEmail} onChange={(e) => setNewShop({ ...newShop, ownerEmail: e.target.value })} required style={inputStyle} />
-                  <input placeholder="WhatsApp (+92...)" value={newShop.whatsapp} onChange={(e) => setNewShop({ ...newShop, whatsapp: e.target.value })} style={inputStyle} />
-                  <select value={newShop.mode} onChange={(e) => setNewShop({ ...newShop, mode: e.target.value })} style={inputStyle}>
-                    {BUSINESS_MODES.map((m) => <option key={m.code} value={m.code}>{m.name}</option>)}
-                  </select>
-                  <select value={newShop.plan} onChange={(e) => setNewShop({ ...newShop, plan: e.target.value })} style={inputStyle}>
-                    <option value="TRIAL">14-Day Free Trial</option>
-                    <option value="MONTHLY_RENT">Monthly Rent</option>
-                    <option value="YEARLY">Yearly Plan</option>
-                    <option value="LIFETIME">Lifetime License (One-Time)</option>
-                  </select>
-                  <input type="number" placeholder="Price PKR" value={newShop.pricePkr} onChange={(e) => setNewShop({ ...newShop, pricePkr: Number(e.target.value) })} style={inputStyle} />
-                  <input type="number" placeholder="Max Branches" value={newShop.maxBranches} onChange={(e) => setNewShop({ ...newShop, maxBranches: Number(e.target.value) })} style={inputStyle} />
-                  <input type="number" placeholder="Max Devices" value={newShop.maxDevices} onChange={(e) => setNewShop({ ...newShop, maxDevices: Number(e.target.value) })} style={inputStyle} />
-                  <button type="submit" style={btnPrimary}>Onboard Shop</button>
-                </form>
-              </div>
+              <ShopOnboardingWizard
+                categories={catList}
+                businessTypes={btList}
+                modules={modList}
+                plans={data.plans || []}
+                onReloadRegistry={loadSaas}
+                onSubmitShop={(payload) => runAdminAction('ONBOARD_SHOP', payload, `Shop "${payload.name}" onboarded & Gmail provisioned!`)}
+              />
             )}
 
             {activeTab === 'rent' && (
@@ -478,6 +468,54 @@ function SaasDashboard({ user, signOutUser }) {
             {activeTab === 'taxonomy' && (
               <div style={{ display: 'grid', gap: '16px' }}>
                 <div style={cardStyle}>
+                  <h3 style={{ marginTop: 0 }}>Merchant Category Change Requests ({(data.categoryChangeRequests || []).length})</h3>
+                  {(data.categoryChangeRequests || []).length === 0 ? (
+                    <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>No pending merchant category change requests.</p>
+                  ) : (
+                    (data.categoryChangeRequests || []).map((reqItem) => (
+                      <div key={reqItem.id} style={{ padding: '10px 0', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <div style={{ fontSize: '13px' }}>
+                          <strong>{reqItem.tenant?.name || reqItem.tenantId}</strong> → {reqItem.primaryCategoryId} / {reqItem.primaryBusinessTypeId}
+                          <div style={{ fontSize: '11px', color: '#64748b' }}>By {reqItem.requestedByEmail} • Status: <strong>{reqItem.status}</strong>{reqItem.reason ? ` • "${reqItem.reason}"` : ''}</div>
+                        </div>
+                        {reqItem.status === 'PENDING' && (
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <button onClick={() => runAdminAction('REVIEW_CATEGORY_CHANGE_REQUEST', { requestId: reqItem.id, decision: 'APPROVED' }, 'Category change approved & applied!')} style={{ ...btnPrimary, background: '#10b981', padding: '5px 10px', fontSize: '12px' }}>Approve</button>
+                            <button onClick={() => runAdminAction('REVIEW_CATEGORY_CHANGE_REQUEST', { requestId: reqItem.id, decision: 'REJECTED' }, 'Category change rejected.')} style={{ ...btnPrimary, background: '#ef4444', padding: '5px 10px', fontSize: '12px' }}>Reject</button>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div style={cardStyle}>
+                  <h3 style={{ marginTop: 0 }}>Add or Update Business Category</h3>
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setError('');
+                      try {
+                        await apiFetch(`${getSaasApiOrigin()}/api/business/categories`, {
+                          method: 'POST',
+                          body: JSON.stringify(newCat)
+                        });
+                        setBanner(`Category "${newCat.name}" saved!`);
+                        setNewCat({ code: '', name: '', urduName: '', icon: '🏪' });
+                        await loadSaas();
+                      } catch (err) { setError(err.message); }
+                    }}
+                    style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+                  >
+                    <input placeholder="Code (e.g. CAT-26)" value={newCat.code} onChange={(e) => setNewCat({ ...newCat, code: e.target.value })} style={inputStyle} />
+                    <input placeholder="Category Name *" value={newCat.name} onChange={(e) => setNewCat({ ...newCat, name: e.target.value })} required style={inputStyle} />
+                    <input placeholder="Urdu / Roman Urdu" value={newCat.urduName} onChange={(e) => setNewCat({ ...newCat, urduName: e.target.value })} style={inputStyle} />
+                    <input placeholder="Icon (e.g. 🏪)" value={newCat.icon} onChange={(e) => setNewCat({ ...newCat, icon: e.target.value })} style={{ ...inputStyle, width: '90px' }} />
+                    <button type="submit" style={btnPrimary}>Save Category</button>
+                  </form>
+                </div>
+
+                <div style={cardStyle}>
                   <h3 style={{ marginTop: 0 }}>Add or Update Selectable Business Type (Live Without APK Rebuild)</h3>
                   <form
                     onSubmit={async (e) => {
@@ -578,17 +616,6 @@ function SaasDashboard({ user, signOutUser }) {
                   <div key={d.id} style={{ padding: '8px 0', borderBottom: '1px solid #e2e8f0', fontSize: '13px', display: 'flex', justifyContent: 'space-between' }}>
                     <span><strong>{d.deviceName}</strong> ({d.platform}) — {d.tenant?.name || d.tenantId}</span>
                     <span style={{ color: '#059669' }}>{d.active ? 'ACTIVE' : 'INACTIVE'} • {d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : 'Never'}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {activeTab === 'modes' && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
-                {BUSINESS_MODES.map((m) => (
-                  <div key={m.code} style={cardStyle}>
-                    <div style={{ fontWeight: 800, color: '#0644ce' }}>{m.name}</div>
-                    <div style={{ fontSize: '12px', color: '#475569', marginTop: '4px' }}>{m.desc}</div>
                   </div>
                 ))}
               </div>

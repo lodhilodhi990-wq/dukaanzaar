@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { prisma, handleApiError } from '../../../lib/prisma.js';
 import { requireApiAuth } from '../../../lib/auth.js';
 import { applyAdminCors } from '../../../lib/cors.js';
+import { resolveMultiBusinessConfig, REGISTRY_VERSION } from '../../../lib/businessRegistry.js';
 
 const BUSINESS_MODES = ['TECH', 'GENERAL', 'MEDICAL', 'GARMENTS', 'BAKERY', 'RESTAURANT', 'CUSTOM'];
 
@@ -87,7 +88,8 @@ export default async function handler(req, res) {
         pendingGlobalProducts,
         latestCatalogueVersion,
         devices,
-        aiProposalsCount
+        aiProposalsCount,
+        categoryChangeRequests
       ] = await Promise.all([
         prisma.businessCategory.count({ where: { active: true } }),
         prisma.businessType.count({ where: { active: true } }),
@@ -95,21 +97,29 @@ export default async function handler(req, res) {
         prisma.globalProduct.findMany({ where: { verificationStatus: 'PENDING_REVIEW' }, orderBy: { createdAt: 'desc' }, take: 50 }),
         prisma.catalogueVersion.findFirst({ orderBy: { version: 'desc' } }),
         prisma.device.findMany({ include: { tenant: { select: { name: true } } }, orderBy: { lastSeenAt: 'desc' }, take: 100 }),
-        prisma.aiProposal.count()
+        prisma.aiProposal.count(),
+        prisma.categoryChangeRequest.findMany({
+          include: { tenant: { select: { name: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: 50
+        }).catch(() => [])
       ]);
 
       return res.status(200).json({
+        registryVersion: REGISTRY_VERSION,
         businessModes: BUSINESS_MODES,
         universalStats: {
           totalCategories,
           totalBusinessTypes,
           totalVerifiedProducts,
           pendingReviewCount: pendingGlobalProducts.length,
-          catalogueVersion: latestCatalogueVersion?.version || 1,
+          catalogueVersion: latestCatalogueVersion?.version || 2,
           activeDevices: devices.length,
-          aiProposalsCount
+          aiProposalsCount,
+          pendingCategoryRequests: categoryChangeRequests.filter((r) => r.status === 'PENDING').length
         },
         pendingGlobalProducts,
+        categoryChangeRequests,
         devices,
         revenue: {
           revenueCollectedPkr,
@@ -139,9 +149,19 @@ export default async function handler(req, res) {
           return res.status(400).json({ error: 'Shop name and ownerEmail are required.' });
         }
 
+        const idempotencyKey = data.idempotencyKey ? String(data.idempotencyKey).trim() : null;
+        if (idempotencyKey) {
+          const existing = await prisma.tenant.findUnique({
+            where: { idempotencyKey },
+            include: { branches: true }
+          });
+          if (existing) {
+            return res.status(200).json({ ok: true, idempotentHit: true, tenant: existing });
+          }
+        }
+
         const planCode = String(data.plan || 'MONTHLY_RENT');
         const plan = await prisma.saasPlan.findUnique({ where: { code: planCode } });
-        const mode = BUSINESS_MODES.includes(data.mode) ? data.mode : 'TECH';
         const isTrial = planCode === 'TRIAL' || data.status === 'TRIAL';
         const trialDays = Number(data.trialDays || 14);
         const now = new Date();
@@ -155,7 +175,16 @@ export default async function handler(req, res) {
           RESTAURANT: { cat: 'CAT-05', bt: 'BT_CAT05_RESTAURANT', mods: ['RESTAURANT'] },
           CUSTOM: { cat: 'CAT-25', bt: 'BT_CAT25_CUSTOM_SHOP', mods: ['CUSTOM_BUSINESS'] }
         };
-        const mDef = modeDefaults[mode] || modeDefaults.TECH;
+        const legacyFallback = modeDefaults[BUSINESS_MODES.includes(data.mode) ? data.mode : 'GENERAL'] || modeDefaults.GENERAL;
+        const resolvedCfg = resolveMultiBusinessConfig({
+          primaryCategoryId: data.businessCategoryId || legacyFallback.cat,
+          primaryBusinessTypeId: data.businessTypeId || legacyFallback.bt,
+          additionalCategoryIds: Array.isArray(data.additionalCategoryIds) ? data.additionalCategoryIds : [],
+          additionalBusinessTypeIds: Array.isArray(data.additionalBusinessTypeIds) ? data.additionalBusinessTypeIds : [],
+          explicitModules: Array.isArray(data.enabledModules) && data.enabledModules.length > 0 ? data.enabledModules : null
+        });
+        const mode = BUSINESS_MODES.includes(data.mode) ? data.mode : resolvedCfg.legacyMode;
+
         const created = await prisma.$transaction(async (tx) => {
           const tenant = await tx.tenant.create({
             data: {
@@ -163,25 +192,39 @@ export default async function handler(req, res) {
               plan: planCode,
               status: isTrial ? 'TRIAL' : 'ACTIVE',
               mode,
-              businessCategoryId: data.businessCategoryId || mDef.cat,
-              businessTypeId: data.businessTypeId || mDef.bt,
-              enabledModules: Array.isArray(data.enabledModules) ? data.enabledModules : mDef.mods,
+              businessCategoryId: resolvedCfg.primaryCategoryId,
+              businessTypeId: resolvedCfg.primaryBusinessTypeId,
+              additionalCategoryIds: resolvedCfg.additionalCategoryIds,
+              additionalBusinessTypeIds: resolvedCfg.additionalBusinessTypeIds,
+              enabledModules: resolvedCfg.enabledModules,
+              businessConfig: data.businessConfig || {
+                commerceType: data.commerceType || 'RETAIL',
+                description: data.businessDescription || '',
+                address: data.address || '',
+                cashierEnabled: data.cashierEnabled !== false,
+                deviceAuthPolicy: data.deviceAuthPolicy || 'ADMIN_APPROVED'
+              },
+              idempotencyKey,
+              registryVersion: REGISTRY_VERSION,
               onboardingCompleted: true,
               pricePkr: Number(data.pricePkr ?? plan?.pricePkr ?? 2500),
+              discountPkr: Number(data.discountPkr ?? 0),
               maxBranches: Number(data.maxBranches ?? plan?.maxBranches ?? 2),
               maxDevices: Number(data.maxDevices ?? plan?.maxDevices ?? 4),
+              maxStaff: Number(data.maxStaff ?? 5),
               ownerName: data.ownerName || null,
               ownerEmail,
               whatsapp: data.whatsapp || null,
               city: data.city || null,
               dueDate: data.dueDate || null,
               trialEndsAt: isTrial ? new Date(now.getTime() + trialDays * 86400000) : null,
-              subscriptionExpiresAt:
-                planCode === 'LIFETIME'
+              subscriptionExpiresAt: data.subscriptionExpiresAt
+                ? new Date(data.subscriptionExpiresAt)
+                : planCode === 'LIFETIME'
                   ? null
                   : new Date(now.getTime() + (planCode === 'YEARLY' ? 365 : 30) * 86400000),
               branches: {
-                create: [{ name: String(data.branchName || 'Main Branch'), address: data.city || null }]
+                create: [{ name: String(data.branchName || 'Main Branch'), address: data.address || data.city || null }]
               }
             },
             include: { branches: true }
@@ -206,7 +249,7 @@ export default async function handler(req, res) {
               tenantId: tenant.id,
               actorEmail: actor,
               action: 'SHOP_ONBOARDED',
-              target: `${tenant.name} (${tenant.plan}, ${tenant.mode})`
+              target: `${tenant.name} (${resolvedCfg.primaryCategoryId}/${resolvedCfg.primaryBusinessTypeId}, modules=${resolvedCfg.enabledModules.join(',')})`
             }
           });
           return tenant;
@@ -392,6 +435,69 @@ export default async function handler(req, res) {
           data: { actorEmail: actor, action: 'GLOBAL_PRODUCT_ADDED', target: `${gp.globalSku} (${gp.name})` }
         });
         return res.status(200).json({ ok: true, globalProduct: gp });
+      }
+
+      if (action === 'REVIEW_CATEGORY_CHANGE_REQUEST') {
+        const requestId = String(data.requestId || '');
+        const decision = String(data.decision || '').toUpperCase();
+        if (!requestId || !['APPROVED', 'REJECTED'].includes(decision)) {
+          return res.status(400).json({ error: 'requestId and decision (APPROVED|REJECTED) required' });
+        }
+        const reviewed = await prisma.$transaction(async (tx) => {
+          const reqRow = await tx.categoryChangeRequest.update({
+            where: { id: requestId },
+            data: {
+              status: decision,
+              reviewedByEmail: actor,
+              reviewNote: data.reviewNote ? String(data.reviewNote) : null
+            }
+          });
+          if (decision === 'APPROVED') {
+            const resolved = resolveMultiBusinessConfig({
+              primaryCategoryId: reqRow.primaryCategoryId,
+              primaryBusinessTypeId: reqRow.primaryBusinessTypeId,
+              additionalCategoryIds: Array.isArray(reqRow.additionalCategoryIds) ? reqRow.additionalCategoryIds : [],
+              additionalBusinessTypeIds: Array.isArray(reqRow.additionalBusinessTypeIds) ? reqRow.additionalBusinessTypeIds : [],
+              explicitModules: Array.isArray(reqRow.requestedModules) && reqRow.requestedModules.length > 0 ? reqRow.requestedModules : null
+            });
+            await tx.tenant.update({
+              where: { id: reqRow.tenantId },
+              data: {
+                businessCategoryId: resolved.primaryCategoryId,
+                businessTypeId: resolved.primaryBusinessTypeId,
+                additionalCategoryIds: resolved.additionalCategoryIds,
+                additionalBusinessTypeIds: resolved.additionalBusinessTypeIds,
+                enabledModules: resolved.enabledModules,
+                mode: resolved.legacyMode,
+                registryVersion: REGISTRY_VERSION
+              }
+            });
+          }
+          await tx.auditLog.create({
+            data: {
+              tenantId: reqRow.tenantId,
+              actorEmail: actor,
+              action: `CATEGORY_CHANGE_${decision}`,
+              target: `${reqRow.primaryCategoryId} / ${reqRow.primaryBusinessTypeId}`
+            }
+          });
+          return reqRow;
+        });
+        return res.status(200).json({ ok: true, request: reviewed });
+      }
+
+      if (action === 'TOGGLE_CATEGORY_ACTIVE') {
+        const categoryId = String(data.categoryId || '');
+        const active = Boolean(data.active);
+        if (!categoryId) return res.status(400).json({ error: 'categoryId is required' });
+        const cat = await prisma.businessCategory.update({
+          where: { id: categoryId },
+          data: { active }
+        });
+        await prisma.auditLog.create({
+          data: { actorEmail: actor, action: active ? 'CATEGORY_ACTIVATED' : 'CATEGORY_DEACTIVATED', target: `${cat.id} (${cat.name})` }
+        });
+        return res.status(200).json({ ok: true, category: cat });
       }
 
       return res.status(400).json({ error: `Unsupported admin action: ${action}` });
