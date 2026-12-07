@@ -11,7 +11,7 @@ export default function SaasNotFound() {
         <Link href="/" style={{ padding: '10px 18px', background: '#0644ce', color: '#fff', borderRadius: '8px', textDecoration: 'none', fontWeight: 700 }}>
           Open Super Admin SaaS Panel
         </Link>
-        <a href="https://dukaanzaar.vercel.app/" style={{ padding: '10px 18px', background: '#1e293b', color: '#cbd5e1', borderRadius: '8px', textDecoration: 'none', fontWeight: 600 }}>
+        <a href="https://dukaanzaarr.vercel.app/" style={{ padding: '10px 18px', background: '#1e293b', color: '#cbd5e1', borderRadius: '8px', textDecoration: 'none', fontWeight: 600 }}>
           Go to Public Website & Portals
         </a>
       </div>

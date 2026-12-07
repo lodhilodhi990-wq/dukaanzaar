@@ -45,8 +45,8 @@ execFileSync(process.execPath, [nextBin, 'build'], {
   env: {
     ...process.env,
     NEXT_SAAS_UNUSED: '0',
-    NEXT_PUBLIC_SAAS_API_ORIGIN: process.env.NEXT_PUBLIC_SAAS_API_ORIGIN || 'https://dukaanzaar.vercel.app',
-    NEXT_PUBLIC_PORTAL_ORIGIN: process.env.NEXT_PUBLIC_PORTAL_ORIGIN || 'https://dukaanzaar.vercel.app'
+    NEXT_PUBLIC_SAAS_API_ORIGIN: process.env.NEXT_PUBLIC_SAAS_API_ORIGIN || 'https://dukaanzaarr.vercel.app',
+    NEXT_PUBLIC_PORTAL_ORIGIN: process.env.NEXT_PUBLIC_PORTAL_ORIGIN || 'https://dukaanzaarr.vercel.app'
   }
 });
 

@@ -1,6 +1,7 @@
 const ALLOWED_ORIGINS = new Set([
   'https://dukaanzaar.web.app',
   'https://dukaanzaar.firebaseapp.com',
+  'https://dukaanzaarr.vercel.app',
   'https://dukaanzaar.vercel.app',
   ...(process.env.NEXT_PUBLIC_PORTAL_ORIGIN ? [process.env.NEXT_PUBLIC_PORTAL_ORIGIN.replace(/\/+$/, '')] : []),
   'http://localhost:3000'

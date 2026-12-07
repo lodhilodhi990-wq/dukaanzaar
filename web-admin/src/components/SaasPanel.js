@@ -19,7 +19,7 @@ function getSaasApiOrigin() {
   if (typeof window !== 'undefined') {
     const host = window.location.hostname || '';
     if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
-      return 'https://dukaanzaar.vercel.app';
+      return 'https://dukaanzaarr.vercel.app';
     }
   }
   return '';
@@ -32,7 +32,7 @@ function getPublicPortalOrigin() {
   if (typeof window !== 'undefined') {
     const host = window.location.hostname || '';
     if (host.endsWith('.web.app') || host.endsWith('.firebaseapp.com')) {
-      return 'https://dukaanzaar.vercel.app';
+      return 'https://dukaanzaarr.vercel.app';
     }
   }
   return '';
@@ -208,15 +208,15 @@ function SaasDashboard({ user, signOutUser }) {
     return true;
   });
 
-  const portalOrigin = getPublicPortalOrigin() || 'https://dukaanzaar.vercel.app';
+  const portalOrigin = getPublicPortalOrigin() || 'https://dukaanzaarr.vercel.app';
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh', fontFamily: 'system-ui, -apple-system, sans-serif', background: '#f1f5f9', color: '#0f172a' }}>
       <Head>
         <title>DukaanZaar Super Admin SaaS Panel</title>
         <meta name="robots" content="noindex,nofollow" />
-        <link rel="preconnect" href="https://dukaanzaar.vercel.app" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://dukaanzaar.vercel.app" />
+        <link rel="preconnect" href="https://dukaanzaarr.vercel.app" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://dukaanzaarr.vercel.app" />
       </Head>
       {/* Sidebar */}
       <aside style={{ width: '250px', background: '#0b192c', color: '#e2e8f0', padding: '18px 14px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', flexShrink: 0 }}>
