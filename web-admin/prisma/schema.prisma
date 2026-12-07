@@ -71,6 +71,7 @@ model Tenant {
   aiProposals       AiProposal[]
   devices           Device[]
   categoryRequests  CategoryChangeRequest[]
+  shopOperations    ShopOperation[]
 }
 
 model Branch {
@@ -784,4 +785,24 @@ model CategoryChangeRequest {
 
   @@index([tenantId, status])
   @@map("category_change_requests")
+}
+
+model ShopOperation {
+  id            String   @id @default(uuid())
+  tenantId      String
+  type          String   // REPAIR_JOB, RESTAURANT_KOT
+  title         String   // Device model or Table #
+  customerName  String?
+  customerPhone String?
+  status        String   @default("PENDING") // PENDING, IN_PROGRESS, READY, COMPLETED
+  amountPkr     Int      @default(0)
+  advancePkr    Int      @default(0)
+  detailsJson   Json     @default("{}")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, type, status])
+  @@map("shop_operations")
 }

@@ -32,6 +32,11 @@ export default function BackofficeAiSettingsPanel({
   // Quick backoffice form state
   const [formInput, setFormInput] = useState({ name: '', phone: '', amount: '', reason: '', customerId: '', saleId: '' });
 
+  // Staff / Cashier accounts state
+  const [staffList, setStaffList] = useState([]);
+  const [maxStaff, setMaxStaff] = useState(5);
+  const [staffForm, setStaffForm] = useState({ name: '', email: '', phone: '', role: 'CASHIER', password: '' });
+
   useEffect(() => {
     if (shop?.businessCategoryId) setSelCatId(shop.businessCategoryId);
     if (shop?.businessTypeId) setSelTypeId(shop.businessTypeId);
@@ -45,6 +50,12 @@ export default function BackofficeAiSettingsPanel({
     }
     if (activeTab === 'settings') {
       getOfflineCatalogueStats().then(setOfflineMeta).catch(() => {});
+      apiFetch('/api/merchant/staff')
+        .then((r) => {
+          setStaffList(r.staff || []);
+          setMaxStaff(r.maxStaff || 5);
+        })
+        .catch(() => {});
     }
   }, [activeTab]);
 
@@ -327,6 +338,71 @@ export default function BackofficeAiSettingsPanel({
             <li><strong>F9 / Ctrl+Enter</strong>: Complete Bill</li>
             <li><strong>+ / -</strong>: Adjust Selected Line Qty</li>
           </ul>
+        </div>
+
+        <div style={{ gridColumn: '1 / -1', background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 18 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+            <h3 style={{ margin: 0 }}>👥 Staff &amp; Cashier Accounts ({staffList.length} / {maxStaff})</h3>
+            <span style={{ fontSize: 12, color: theme.muted }}>Owner can add Cashier or Manager accounts with Email + Password access</span>
+          </div>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                const res = await apiFetch('/api/merchant/staff', { method: 'POST', body: staffForm });
+                notify(`Added ${staffForm.email} (${staffForm.role})!${res.firebaseProvisioning?.created ? ' Login password set.' : ''}`, 'success');
+                setStaffForm({ name: '', email: '', phone: '', role: 'CASHIER', password: '' });
+                const refreshed = await apiFetch('/api/merchant/staff');
+                setStaffList(refreshed.staff || []);
+              } catch (err) {
+                notify(err.message || 'Could not add staff', 'danger');
+              }
+            }}
+            style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8, marginBottom: 12 }}
+          >
+            <input placeholder="Staff Name" value={staffForm.name} onChange={(e) => setStaffForm({ ...staffForm, name: e.target.value })} style={{ padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+            <input type="email" required placeholder="Staff Gmail *" value={staffForm.email} onChange={(e) => setStaffForm({ ...staffForm, email: e.target.value })} style={{ padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+            <select value={staffForm.role} onChange={(e) => setStaffForm({ ...staffForm, role: e.target.value })} style={{ padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }}>
+              <option value="CASHIER">Cashier (POS Billing)</option>
+              <option value="MANAGER">Manager (Inventory &amp; POS)</option>
+            </select>
+            <input type="password" placeholder="Login Password (min 6)" value={staffForm.password} onChange={(e) => setStaffForm({ ...staffForm, password: e.target.value })} style={{ padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+            <button type="submit" style={{ padding: 9, borderRadius: 8, border: 'none', background: theme.primary, color: '#fff', fontWeight: 700, cursor: 'pointer' }}>+ Add Staff</button>
+          </form>
+          <div style={{ display: 'grid', gap: 6 }}>
+            {staffList.map((st) => (
+              <div key={st.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 10px', borderRadius: 8, background: theme.bg, border: `1px solid ${theme.border}`, fontSize: 13 }}>
+                <div>
+                  <strong>{st.name || st.email}</strong> <span style={{ color: theme.muted }}>({st.email})</span> • <strong>{st.role}</strong> • <span style={{ color: st.active ? '#10b981' : '#ef4444' }}>{st.active ? 'ACTIVE' : 'DISABLED'}</span>
+                </div>
+                {st.role !== 'OWNER' && (
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiFetch('/api/merchant/staff', { method: 'PATCH', body: { userId: st.id, active: !st.active } });
+                        const refreshed = await apiFetch('/api/merchant/staff');
+                        setStaffList(refreshed.staff || []);
+                      }}
+                      style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: st.active ? '#f59e0b' : '#10b981', color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      {st.active ? 'Disable' : 'Enable'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiFetch('/api/merchant/staff', { method: 'PATCH', body: { userId: st.id, action: 'SEND_RESET' } });
+                        notify(`Password reset sent to ${st.email}`, 'success');
+                      }}
+                      style={{ padding: '4px 10px', borderRadius: 6, border: 'none', background: '#0ea5e9', color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      🔑 Reset PW
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     );

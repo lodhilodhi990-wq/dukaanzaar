@@ -5,6 +5,7 @@ import AuthGate from '../AuthGate';
 import PosTerminalPanel from './PosTerminalPanel';
 import InventoryLabelsPanel from './InventoryLabelsPanel';
 import BackofficeAiSettingsPanel from './BackofficeAiSettingsPanel';
+import OperationsPanel from './OperationsPanel';
 import { POS_THEMES, POS_STRINGS } from '../../lib/offline/posI18n';
 import { getBusinessTypeById } from '../../data/businessTaxonomy';
 import {
@@ -230,6 +231,7 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
     { id: 'suppliers', href: '/pos/suppliers', icon: '🚚', label: strings.suppliers },
     { id: 'expenses', href: '/pos/expenses', icon: '💸', label: strings.expenses },
     { id: 'returns', href: '/pos/returns', icon: '↩️', label: strings.returns },
+    { id: 'operations', href: '/pos/operations', icon: '🛠️', label: 'Jobs & KOT' },
     { id: 'reports', href: '/pos/reports', icon: '📈', label: strings.reports },
     { id: 'ai', href: '/pos/ai', icon: '🤖', label: strings.aiAssistant },
     { id: 'settings', href: '/pos/settings', icon: '⚙️', label: strings.settings }
@@ -365,6 +367,10 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
               setActiveBillIndex={setActiveBillIndex}
               notify={notify}
             />
+          )}
+
+          {activeTab === 'operations' && (
+            <OperationsPanel theme={theme} shop={shop} apiFetch={apiFetch} notify={notify} />
           )}
 
           {['inventory', 'add_product', 'labels'].includes(activeTab) && (
