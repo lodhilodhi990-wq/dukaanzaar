@@ -12,19 +12,27 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method Not Allowed' });
 
   try {
-    const [dbCats, dbTypes, dbModules, latestCatVer] = await Promise.all([
-      prisma.businessCategory.findMany({
-        where: { active: true },
-        orderBy: { sortOrder: 'asc' },
-        include: { _count: { select: { types: true } } }
-      }),
-      prisma.businessType.findMany({
-        where: { active: true },
-        orderBy: [{ categoryId: 'asc' }, { name: 'asc' }]
-      }),
-      prisma.businessModule.findMany({ where: { active: true } }),
-      prisma.catalogueVersion.findFirst({ orderBy: { version: 'desc' } })
-    ]);
+    let dbCats = [];
+    let dbTypes = [];
+    let dbModules = [];
+    let latestCatVer = null;
+    try {
+      [dbCats, dbTypes, dbModules, latestCatVer] = await Promise.all([
+        prisma.businessCategory.findMany({
+          where: { active: true },
+          orderBy: { sortOrder: 'asc' },
+          include: { _count: { select: { types: true } } }
+        }),
+        prisma.businessType.findMany({
+          where: { active: true },
+          orderBy: [{ categoryId: 'asc' }, { name: 'asc' }]
+        }),
+        prisma.businessModule.findMany({ where: { active: true } }),
+        prisma.catalogueVersion.findFirst({ orderBy: { version: 'desc' } })
+      ]);
+    } catch {
+      // Fallback cleanly to built-in v3.0.0 central registry when DB is unreachable
+    }
 
     const categories = dbCats.length > 0
       ? dbCats.map((c) => ({ ...c, typeCount: c._count?.types || 0 }))

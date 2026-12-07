@@ -8,13 +8,18 @@ export default async function handler(req, res) {
 
   if (req.method === 'GET') {
     try {
-      const dbCats = await prisma.businessCategory.findMany({
-        where: { active: true },
-        orderBy: { sortOrder: 'asc' },
-        include: {
-          _count: { select: { types: true } }
-        }
-      });
+      let dbCats = [];
+      try {
+        dbCats = await prisma.businessCategory.findMany({
+          where: { active: true },
+          orderBy: { sortOrder: 'asc' },
+          include: {
+            _count: { select: { types: true } }
+          }
+        });
+      } catch {
+        // Fallback to built-in categories
+      }
       const categories = dbCats.length > 0
         ? dbCats.map((c) => ({ ...c, typeCount: c._count?.types || 0 }))
         : BUSINESS_CATEGORIES.map((c) => ({ ...c, typeCount: 0 }));

@@ -10,10 +10,16 @@ export default async function handler(req, res) {
     const categoryId = req.query.categoryId ? String(req.query.categoryId).trim() : null;
     try {
       const where = { active: true, ...(categoryId ? { categoryId } : {}) };
-      const [dbTypes, dbModules] = await Promise.all([
-        prisma.businessType.findMany({ where, orderBy: [{ categoryId: 'asc' }, { name: 'asc' }] }),
-        prisma.businessModule.findMany({ where: { active: true } })
-      ]);
+      let dbTypes = [];
+      let dbModules = [];
+      try {
+        [dbTypes, dbModules] = await Promise.all([
+          prisma.businessType.findMany({ where, orderBy: [{ categoryId: 'asc' }, { name: 'asc' }] }),
+          prisma.businessModule.findMany({ where: { active: true } })
+        ]);
+      } catch {
+        // Fallback to built-in types & modules
+      }
 
       const types = dbTypes.length > 0
         ? dbTypes
