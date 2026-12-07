@@ -3,6 +3,7 @@ import { prisma, handleApiError } from '../../../lib/prisma.js';
 import { requireApiAuth } from '../../../lib/auth.js';
 import { applyAdminCors } from '../../../lib/cors.js';
 import { resolveMultiBusinessConfig, REGISTRY_VERSION } from '../../../lib/businessRegistry.js';
+import { provisionFirebaseEmailUser, sendFirebasePasswordReset } from '../../../lib/firebaseProvision.js';
 
 const BUSINESS_MODES = ['TECH', 'GENERAL', 'MEDICAL', 'GARMENTS', 'BAKERY', 'RESTAURANT', 'CUSTOM'];
 
@@ -255,7 +256,12 @@ export default async function handler(req, res) {
           return tenant;
         }, { maxWait: 10000, timeout: 15000 });
 
-        return res.status(200).json({ ok: true, tenant: created });
+        let firebaseProvisioning = null;
+        if (data.ownerPassword && String(data.ownerPassword).length >= 6) {
+          firebaseProvisioning = await provisionFirebaseEmailUser(ownerEmail, String(data.ownerPassword));
+        }
+
+        return res.status(200).json({ ok: true, tenant: created, firebaseProvisioning });
       }
 
       if (action === 'UPDATE_SHOP_STATUS') {
@@ -553,6 +559,19 @@ export default async function handler(req, res) {
           data: { actorEmail: actor, action: 'GLOBAL_PRODUCT_ADDED', target: `${gp.globalSku} (${gp.name})` }
         });
         return res.status(200).json({ ok: true, globalProduct: gp });
+      }
+
+      if (action === 'SEND_PASSWORD_RESET') {
+        const email = String(data.ownerEmail || '').trim().toLowerCase();
+        if (!email) return res.status(400).json({ error: 'ownerEmail is required.' });
+        const resetRes = await sendFirebasePasswordReset(email);
+        if (!resetRes.ok) {
+          return res.status(400).json({ error: resetRes.reason || 'Failed to send password reset email.' });
+        }
+        await prisma.auditLog.create({
+          data: { tenantId: data.tenantId || null, actorEmail: actor, action: 'PASSWORD_RESET_SENT', target: email }
+        });
+        return res.status(200).json({ ok: true, email });
       }
 
       if (action === 'REVIEW_CATEGORY_CHANGE_REQUEST') {

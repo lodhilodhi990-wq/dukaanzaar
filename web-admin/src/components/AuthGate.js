@@ -3,6 +3,7 @@ import {
   onAuthStateChanged,
   onIdTokenChanged,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   signInWithPopup,
   GoogleAuthProvider,
   signOut
@@ -238,6 +239,27 @@ export default function AuthGate({ requiredRole = 'merchant', title = 'DukaanZaa
                 style={{ width: '100%', padding: '0.85rem', backgroundColor: '#0644ce', color: '#fff', border: 'none', borderRadius: '10px', fontWeight: 700, cursor: 'pointer', fontSize: '0.95rem', marginTop: '0.25rem' }}
               >
                 {submitting ? 'Please wait...' : roleMeta.buttonText}
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={async () => {
+                  const targetEmail = email.trim();
+                  if (!targetEmail) {
+                    setError('Enter your provisioned Gmail/Email above first, then click Forgot / Reset Password.');
+                    return;
+                  }
+                  setError('');
+                  try {
+                    await sendPasswordResetEmail(auth, targetEmail);
+                    setError(`Password setup/reset link sent to ${targetEmail}. Check your Inbox/Spam.`);
+                  } catch (err) {
+                    setError(err.message || 'Could not send password reset email.');
+                  }
+                }}
+                style={{ width: '100%', padding: '0.5rem', backgroundColor: 'transparent', color: '#0644ce', border: 'none', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600 }}
+              >
+                Forgot / Set Password? Send Reset Email
               </button>
             </form>
           </div>

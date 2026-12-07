@@ -358,6 +358,14 @@ function SaasDashboard({ user, signOutUser }) {
                           <button onClick={() => runAdminAction('UPDATE_SHOP_STATUS', { tenantId: t.id, status: 'GRACE' }, `Set ${t.name} to GRACE`)} style={{ ...btnPrimary, background: '#64748b', padding: '4px 10px', fontSize: '11px' }}>
                             Grace
                           </button>
+                          {t.ownerEmail && (
+                            <button
+                              onClick={() => runAdminAction('SEND_PASSWORD_RESET', { tenantId: t.id, ownerEmail: t.ownerEmail }, `Password setup/reset email sent to ${t.ownerEmail}!`)}
+                              style={{ ...btnPrimary, background: '#0ea5e9', padding: '4px 10px', fontSize: '11px' }}
+                            >
+                              🔑 Reset PW
+                            </button>
+                          )}
                           {confirmDeleteId === t.id ? (
                             <>
                               <button

@@ -61,7 +61,9 @@ export default function ShopOnboardingWizard({
     maxStaff: 5,
     maxDevices: 4,
     cashierEnabled: true,
-    deviceAuthPolicy: 'ADMIN_APPROVED'
+    deviceAuthPolicy: 'ADMIN_APPROVED',
+    ownerPassword: '',
+    confirmPassword: ''
   });
 
   const resolvedConfig = useMemo(
@@ -155,6 +157,16 @@ export default function ShopOnboardingWizard({
       setLocalError('Select a Primary Business Category and Business Type in Step 2.');
       return false;
     }
+    if (targetStep > 5 && form.ownerPassword) {
+      if (form.ownerPassword.length < 6) {
+        setLocalError('Initial Login Password must be at least 6 characters (or leave blank for Google Sign-In only).');
+        return false;
+      }
+      if (form.ownerPassword !== form.confirmPassword) {
+        setLocalError('Password and Confirm Password do not match.');
+        return false;
+      }
+    }
     return true;
   };
 
@@ -182,6 +194,7 @@ export default function ShopOnboardingWizard({
         businessDescription: form.businessDescription,
         cashierEnabled: form.cashierEnabled,
         deviceAuthPolicy: form.deviceAuthPolicy,
+        ...(form.ownerPassword.length >= 6 ? { ownerPassword: form.ownerPassword } : {}),
         plan: form.plan,
         pricePkr: Math.max(0, Number(form.pricePkr || 0) - Number(form.discountPkr || 0)),
         discountPkr: Number(form.discountPkr || 0),
@@ -193,7 +206,7 @@ export default function ShopOnboardingWizard({
       });
       setIdempotencyKey(`ONB-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`);
       setStep(1);
-      setForm((prev) => ({ ...prev, name: '', ownerName: '', ownerEmail: '', address: '', businessDescription: '' }));
+      setForm((prev) => ({ ...prev, name: '', ownerName: '', ownerEmail: '', address: '', businessDescription: '', ownerPassword: '', confirmPassword: '' }));
     } catch (err) {
       setLocalError(err.message || 'Onboarding failed.');
     } finally {
@@ -638,6 +651,14 @@ export default function ShopOnboardingWizard({
               <option value="ADMIN_APPROVED">Admin / Owner Approved Devices</option>
               <option value="AUTO_UP_TO_LIMIT">Auto-Authorize Up to Device Limit</option>
             </select>
+          </div>
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 700 }}>Initial Login Password (for Email+Password / Android)</label>
+            <input type="password" placeholder="Min 6 chars (creates Firebase Auth login)" value={form.ownerPassword} onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })} style={inputStyle} />
+          </div>
+          <div>
+            <label style={{ fontSize: '12px', fontWeight: 700 }}>Confirm Login Password</label>
+            <input type="password" placeholder="Re-enter password" value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} style={inputStyle} />
           </div>
         </div>
       )}
