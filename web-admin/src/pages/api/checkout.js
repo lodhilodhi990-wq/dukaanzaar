@@ -81,6 +81,7 @@ export default async function handler(req, res) {
       for (const rawItem of items) {
         const qty = Math.max(1, Math.round(Number(rawItem.qty || 1)));
         const basis = Math.max(1, Math.round(Number(rawItem.basis || 1)));
+        const stockUnits = basis === 1000 ? Math.max(1, Math.round(qty / 1000)) : qty;
         let unitPrice = Math.max(0, Number(rawItem.price || 0));
         let unitCost = Math.max(0, Number(rawItem.cost || 0));
         let name = String(rawItem.name || 'Item').trim();
@@ -99,21 +100,21 @@ export default async function handler(req, res) {
             );
           }
 
-          if (variant.quantity < qty) {
+          if (variant.quantity < stockUnits) {
             throw Object.assign(
-              new Error(`Insufficient stock for "${variant.product.name}" (available: ${variant.quantity}, requested: ${qty})`),
+              new Error(`Insufficient stock for "${variant.product.name}" (available: ${variant.quantity}, requested: ${stockUnits})`),
               { statusCode: 409 }
             );
           }
 
-          variant.quantity -= qty; // track running balance across duplicate lines
-          stockUpdates.push({ variantId: variant.id, productName: variant.product.name, qty });
+          variant.quantity -= stockUnits; // track running balance across duplicate lines
+          stockUpdates.push({ variantId: variant.id, productName: variant.product.name, qty: stockUnits });
           stockMovementsToCreate.push({
             tenantId,
             branchId,
             variantId: variant.id,
             movementType: 'SALE',
-            delta: -qty,
+            delta: -stockUnits,
             balanceAfter: variant.quantity,
             referenceId: finalOpId,
             actor: authCtx.email || 'cashier',

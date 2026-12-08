@@ -14,7 +14,7 @@ export async function loadPublicBill(id, token) {
   try {
     const sale = await prisma.sale.findUnique({
       where: { id: String(id) },
-      include: { tenant: true, branch: true, items: true }
+      include: { tenant: true, branch: true, items: true, tenders: true }
     });
 
     if (!sale) {
@@ -32,6 +32,15 @@ export async function loadPublicBill(id, token) {
       0,
       subtotal + Number(sale.taxAmount || 0) - Number(sale.loyaltyRedeemed || 0) - Number(sale.total || 0)
     );
+    let paidAmount = sale.total;
+    let changeReturned = 0;
+    const cashTender = (sale.tenders || []).find((t) => String(t.reference || '').includes('PAID:'));
+    if (cashTender?.reference) {
+      const mPaid = String(cashTender.reference).match(/PAID:(\d+)/);
+      const mChg = String(cashTender.reference).match(/CHG:(\d+)/);
+      if (mPaid) paidAmount = Number(mPaid[1]);
+      if (mChg) changeReturned = Number(mChg[1]);
+    }
 
     return {
       props: {
@@ -47,6 +56,8 @@ export async function loadPublicBill(id, token) {
           taxAmount: sale.taxAmount || 0,
           taxLabel: sale.tenant?.taxLabel || 'GST',
           loyaltyRedeemed: sale.loyaltyRedeemed || 0,
+          paidAmount,
+          changeReturned,
           total: sale.total,
           items: sale.items.map((i) => ({
             productName: i.productName,

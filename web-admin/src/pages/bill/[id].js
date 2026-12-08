@@ -56,10 +56,18 @@ export default function PublicBillPage({ bill, error }) {
           <span>Rs. {Number(bill.taxAmount).toLocaleString()}</span>
         </div>
       )}
-      <h3 style={{ display: 'flex', justifyContent: 'space-between', margin: '10px 0 0', paddingTop: '8px', borderTop: '1px solid #94a3b8' }}>
+      <h3 style={{ display: 'flex', justifyContent: 'space-between', margin: '10px 0 6px', paddingTop: '8px', borderTop: '1px solid #94a3b8' }}>
         <span>Total:</span>
         <span>Rs. {Number(bill.total || 0).toLocaleString()}</span>
       </h3>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', marginBottom: '3px', color: '#334155' }}>
+        <span>Cash Paid:</span>
+        <span>Rs. {Number(bill.paidAmount ?? bill.total ?? 0).toLocaleString()}</span>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>
+        <span>Change Returned:</span>
+        <span>Rs. {Number(bill.changeReturned || 0).toLocaleString()}</span>
+      </div>
       <p style={{ fontSize: '11px', textAlign: 'center', color: '#64748b', marginTop: '20px' }}>
         Verified HMAC-signed digital receipt issued by DukaanZaar POS.
       </p>

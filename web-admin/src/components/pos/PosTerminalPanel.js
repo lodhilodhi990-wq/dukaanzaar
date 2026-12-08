@@ -261,12 +261,18 @@ export default function PosTerminalPanel({
     const billTax = taxAmount;
     const billTotal = grandTotal;
     const billLoyaltyDiscount = loyaltyDiscount;
+    const paidAmount = currentBill.tenderMethod === 'CASH' && cashReceived !== '' ? numericReceived : billTotal;
+    const changeReturned = Math.max(0, paidAmount - billTotal);
     const tenders = currentBill.tenderMethod === 'SPLIT'
       ? [
           ...(Number(currentBill.splitCash) > 0 ? [{ method: 'CASH', amount: Number(currentBill.splitCash) }] : []),
           ...(Number(currentBill.splitDigital) > 0 ? [{ method: 'EASYPAISA', amount: Number(currentBill.splitDigital) }] : [])
         ]
-      : [{ method: currentBill.tenderMethod || 'CASH', amount: billTotal }];
+      : [{
+          method: currentBill.tenderMethod || 'CASH',
+          amount: billTotal,
+          reference: currentBill.tenderMethod === 'CASH' ? `PAID:${paidAmount}|CHG:${changeReturned}` : null
+        }];
 
     const payload = {
       operationId: opId,
@@ -274,6 +280,8 @@ export default function PosTerminalPanel({
       tenders,
       discount: billDiscount,
       redeemLoyaltyPoints: billLoyaltyDiscount,
+      paidAmount,
+      changeReturned,
       customerId: currentBill.customerId || null,
       receiptNote: currentBill.note || null
     };
@@ -285,6 +293,8 @@ export default function PosTerminalPanel({
       subtotal: billSubtotal,
       discount: billDiscount,
       total: billTotal,
+      paidAmount,
+      changeReturned,
       taxAmount: billTax,
       taxLabel: shop?.taxLabel || 'GST',
       loyaltyRedeemed: billLoyaltyDiscount,
@@ -544,6 +554,11 @@ export default function PosTerminalPanel({
               const v = (p.variants || [])[0] || {};
               const qty = Number(v.quantity ?? 0);
               const isLow = qty <= (p.lowStockLimit || 5);
+              const imgUrl = p.imagePath
+                ? (String(p.imagePath).startsWith('http') || String(p.imagePath).startsWith('/') || String(p.imagePath).startsWith('data:')
+                    ? p.imagePath
+                    : `/api/media/download?path=${encodeURIComponent(p.imagePath)}`)
+                : null;
               return (
                 <div
                   key={p.id}
@@ -552,19 +567,35 @@ export default function PosTerminalPanel({
                     price: v.price || 0, cost: v.cost || 0, basis: v.basis || 1, unit: v.unit || 'pcs'
                   })}
                   style={{
-                    background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 10, padding: 11, cursor: 'pointer',
+                    background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 10, padding: 10, cursor: 'pointer',
                     display: 'flex', flexDirection: viewMode === 'GRID' ? 'column' : 'row',
-                    justifyContent: 'space-between', alignItems: viewMode === 'GRID' ? 'stretch' : 'center', gap: 6
+                    justifyContent: 'space-between', alignItems: viewMode === 'GRID' ? 'stretch' : 'center', gap: 8
                   }}
                 >
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 700, fontSize: 13, color: theme.text }}>{p.name}</div>
-                    <div style={{ fontSize: 11, color: theme.muted }}>
-                      {p.brand || p.category || 'Item'} {v.name && v.name !== 'Standard' ? `• ${v.name}` : ''}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
+                    {imgUrl ? (
+                      <img
+                        src={imgUrl}
+                        alt={p.name}
+                        style={{ width: 42, height: 42, borderRadius: 8, objectFit: 'cover', flexShrink: 0, border: `1px solid ${theme.border}`, background: theme.surfaceAlt }}
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      />
+                    ) : (
+                      <div style={{ width: 42, height: 42, borderRadius: 8, flexShrink: 0, background: theme.surfaceAlt, border: `1px solid ${theme.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 15, color: theme.primary }}>
+                        {String(p.name || '?').slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 13, color: theme.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
+                      <div style={{ fontSize: 11, color: theme.muted }}>
+                        {p.brand || p.category || 'Item'} {v.name && v.name !== 'Standard' ? `• ${v.name}` : ''}
+                      </div>
                     </div>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontWeight: 800, color: theme.action, fontSize: 14 }}>{shop?.currency || 'PKR'} {v.price || 0}</span>
+                    <span style={{ fontWeight: 800, color: theme.action, fontSize: 14 }}>
+                      {shop?.currency || 'PKR'} {v.price || 0}{Number(v.basis) === 1000 ? '/kg' : ''}
+                    </span>
                     <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 6px', borderRadius: 99, background: isLow ? '#FEE2E2' : '#DCFCE7', color: isLow ? '#991B1B' : '#166534' }}>
                       Qty: {qty}
                     </span>
@@ -611,31 +642,101 @@ export default function PosTerminalPanel({
             <div style={{ textAlign: 'center', color: theme.muted, padding: '28px 10px', fontSize: 13 }}>
               Cart is empty. Scan QR/barcode or click a product card to bill.
             </div>
-          ) : currentBill.items.map((it, idx) => (
-            <div
-              key={`${it.variantId || it.name}-${idx}`}
-              onClick={() => setSelectedCartIdx(idx)}
-              style={{
-                padding: 8, marginBottom: 6, borderRadius: 8,
-                background: idx === selectedCartIdx ? theme.surfaceAlt : 'transparent',
-                border: `1px solid ${theme.border}`
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, gap: 6 }}>
-                <span>{it.name}</span>
-                <span>{shop?.currency || 'PKR'} {(it.price * it.qty).toLocaleString()}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                <span style={{ fontSize: 11, color: theme.muted }}>{it.price} / {it.unit}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: x.qty - 1 } : x)).filter((x) => x.qty > 0) }))} style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}>-</button>
-                  <strong style={{ minWidth: 20, textAlign: 'center', fontSize: 13 }}>{it.qty}</strong>
-                  <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: x.qty + 1 } : x)) }))} style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}>+</button>
-                  <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.filter((_, i) => i !== idx) }))} title="Remove" style={{ width: 24, height: 24, borderRadius: 6, border: 'none', background: theme.danger, color: '#fff', cursor: 'pointer', fontWeight: 700 }}>×</button>
+          ) : currentBill.items.map((it, idx) => {
+            const lineBasis = Math.max(1, Number(it.basis || 1));
+            const lineTotal = Math.round((Number(it.price || 0) * Number(it.qty || 0)) / lineBasis);
+            const isWeight = lineBasis === 1000 || ['g', 'gram', 'kg', 'ml', 'l'].includes(String(it.unit || '').toLowerCase());
+            return (
+              <div
+                key={`${it.variantId || it.name}-${idx}`}
+                onClick={() => setSelectedCartIdx(idx)}
+                style={{
+                  padding: 8, marginBottom: 6, borderRadius: 8,
+                  background: idx === selectedCartIdx ? theme.surfaceAlt : 'transparent',
+                  border: `1px solid ${theme.border}`
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700, gap: 6 }}>
+                  <span>{it.name} {lineBasis === 1000 ? `(${it.qty >= 1000 ? `${(it.qty / 1000).toFixed(2).replace(/\.00$/, '')}kg` : `${it.qty}g`})` : ''}</span>
+                  <span>{shop?.currency || 'PKR'} {lineTotal.toLocaleString()}</span>
                 </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, gap: 6, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <span style={{ fontSize: 11, color: theme.muted }}>{it.price} / {lineBasis === 1000 ? 'kg' : it.unit}</span>
+                    <button
+                      type="button"
+                      title="Toggle per-KG / gram weight billing"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        updateCurrentBill((b) => ({
+                          ...b,
+                          items: b.items.map((x, i) => {
+                            if (i !== idx) return x;
+                            const nextBasis = Number(x.basis || 1) === 1000 ? 1 : 1000;
+                            return { ...x, basis: nextBasis, qty: nextBasis === 1000 ? 250 : 1 };
+                          })
+                        }));
+                      }}
+                      style={{ fontSize: 10, padding: '2px 5px', borderRadius: 5, border: `1px solid ${theme.border}`, background: lineBasis === 1000 ? theme.primary : theme.bg, color: lineBasis === 1000 ? '#fff' : theme.muted, cursor: 'pointer', fontWeight: 700 }}
+                    >
+                      {lineBasis === 1000 ? '⚖️ g/kg ON' : '⚖️ g/kg'}
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: Math.max(0, Number(x.qty) - (lineBasis === 1000 ? 50 : 1)) } : x)).filter((x) => x.qty > 0) }))} style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}>-</button>
+                    <input
+                      type="number"
+                      min="1"
+                      value={it.qty}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => {
+                        const val = Math.max(1, Number(e.target.value || 1));
+                        updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: val } : x)) }));
+                      }}
+                      aria-label={lineBasis === 1000 ? 'Weight in grams' : 'Quantity'}
+                      style={{ width: lineBasis === 1000 ? 54 : 38, textAlign: 'center', fontSize: 12, fontWeight: 700, padding: '2px 3px', borderRadius: 5, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }}
+                    />
+                    <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: Number(x.qty) + (lineBasis === 1000 ? 50 : 1) } : x)) }))} style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}>+</button>
+                    <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.filter((_, i) => i !== idx) }))} title="Remove" style={{ width: 24, height: 24, borderRadius: 6, border: 'none', background: theme.danger, color: '#fff', cursor: 'pointer', fontWeight: 700 }}>×</button>
+                  </div>
+                </div>
+                {(isWeight || lineBasis === 1000) && (
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 5 }}>
+                    {[
+                      { label: '20g', g: 20 },
+                      { label: '50g', g: 50 },
+                      { label: '100g', g: 100 },
+                      { label: '250g', g: 250 },
+                      { label: '500g', g: 500 },
+                      { label: '1kg', g: 1000 },
+                      { label: '2kg', g: 2000 }
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateCurrentBill((b) => ({
+                            ...b,
+                            items: b.items.map((x, i) => (i === idx ? { ...x, basis: 1000, qty: preset.g } : x))
+                          }));
+                        }}
+                        style={{
+                          fontSize: 10, padding: '2px 6px', borderRadius: 5,
+                          border: `1px solid ${theme.border}`,
+                          background: lineBasis === 1000 && Number(it.qty) === preset.g ? theme.action : theme.bg,
+                          color: lineBasis === 1000 && Number(it.qty) === preset.g ? '#fff' : theme.text,
+                          cursor: 'pointer', fontWeight: 700
+                        }}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <div style={{ borderTop: `1px solid ${theme.border}`, paddingTop: 8 }}>

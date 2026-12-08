@@ -403,83 +403,46 @@ export default function BackofficeAiSettingsPanel({
       }
     };
 
+    const assignedCat = BUSINESS_CATEGORIES.find((c) => c.code === selCatId);
+    const assignedBt = BUSINESS_TYPES.find((t) => t.id === selTypeId);
+
     return (
       <div className="dz-two-col-form">
         <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 18 }}>
-          <h2 style={{ marginTop: 0 }}>Universal Business Configuration (25 Categories × 175 Types)</h2>
-          <p style={{ fontSize: 13, color: theme.muted }}>Changing your shop category or enabling extra modules NEVER deletes products, sales, or Hisaab records.</p>
+          <h2 style={{ marginTop: 0 }}>🔒 Assigned Business Profile</h2>
+          <p style={{ fontSize: 13, color: theme.muted }}>
+            This shop&apos;s category, business type, and modules are managed by DukaanZaar Super Admin in the SaaS Panel and cannot be changed here.
+          </p>
 
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>1. Main Business Category (25)</label>
-          <select
-            value={selCatId}
-            onChange={(e) => {
-              const cid = e.target.value;
-              setSelCatId(cid);
-              const first = BUSINESS_TYPES.find((t) => t.categoryId === cid);
-              if (first) {
-                setSelTypeId(first.id);
-                setSelModules(first.enabledModules);
-              }
-            }}
-            style={{ width: '100%', padding: 9, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, marginBottom: 10 }}
-          >
-            {BUSINESS_CATEGORIES.map((c) => <option key={c.code} value={c.code}>{c.icon} {c.code} — {c.name}</option>)}
-          </select>
-
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>2. Specific Business Type ({typesInCat.length} in category)</label>
-          <select
-            value={selTypeId}
-            onChange={(e) => {
-              const bt = BUSINESS_TYPES.find((t) => t.id === e.target.value);
-              setSelTypeId(e.target.value);
-              if (bt) setSelModules(bt.enabledModules);
-            }}
-            style={{ width: '100%', padding: 9, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, marginBottom: 12 }}
-          >
-            {typesInCat.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-
-          <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 6 }}>3. Enable Multi-Module Features for This Shop</label>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 14 }}>
-            {SPECIALIZED_MODULES.map((m) => {
-              const checked = selModules.includes(m.code);
-              return (
-                <label key={m.code} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12, padding: 6, borderRadius: 6, background: theme.bg, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => setSelModules((prev) => checked ? prev.filter((x) => x !== m.code) : [...prev, m.code])}
-                  />
-                  <span>{m.icon} {m.name}</span>
-                </label>
-              );
-            })}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, borderRadius: 10, background: theme.bg, border: `1px solid ${theme.border}`, marginBottom: 14 }}>
+            <div>
+              <div style={{ fontSize: 11, color: theme.muted, fontWeight: 700 }}>MAIN CATEGORY</div>
+              <div style={{ fontSize: 15, fontWeight: 800 }}>
+                {assignedCat ? `${assignedCat.icon} ${assignedCat.code} — ${assignedCat.name}` : (selCatId || 'Assigned by Super Admin')}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: 11, color: theme.muted, fontWeight: 700 }}>BUSINESS TYPE</div>
+              <div style={{ fontSize: 15, fontWeight: 800 }}>
+                {assignedBt ? assignedBt.name : (shop?.mode || 'Assigned by Super Admin')}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: 11, color: theme.muted, fontWeight: 700, marginBottom: 4 }}>ENABLED MODULES</div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {(selModules || []).length > 0 ? (selModules || []).map((code) => {
+                  const mod = SPECIALIZED_MODULES.find((m) => m.code === code);
+                  return (
+                    <span key={code} style={{ padding: '4px 9px', borderRadius: 99, background: theme.surfaceAlt, border: `1px solid ${theme.border}`, fontSize: 12, fontWeight: 700 }}>
+                      {mod ? `${mod.icon} ${mod.name}` : code}
+                    </span>
+                  );
+                }) : <span style={{ fontSize: 12, color: theme.muted }}>Standard POS</span>}
+              </div>
+            </div>
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button onClick={saveOnboarding} style={{ flex: 1, minWidth: 160, padding: 11, borderRadius: 8, border: 'none', background: theme.primary, color: '#fff', fontWeight: 800, cursor: 'pointer' }}>Save Business Configuration</button>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await apiFetch('/api/merchant/business-change-request', {
-                    method: 'POST',
-                    body: {
-                      primaryCategoryId: selCatId,
-                      primaryBusinessTypeId: selTypeId,
-                      requestedModules: selModules,
-                      reason: 'Requested via Merchant Shop Setup'
-                    }
-                  });
-                  notify('Category change request submitted for Super Admin approval!', 'success');
-                } catch (e) {
-                  notify(e.message || 'Request failed', 'danger');
-                }
-              }}
-              style={{ flex: 1, minWidth: 160, padding: 11, borderRadius: 8, border: `1px solid ${theme.primary}`, background: theme.surfaceAlt, color: theme.primary, fontWeight: 800, cursor: 'pointer' }}
-            >
-              📩 Request Admin Approval
-            </button>
             <button onClick={downloadOfflinePack} disabled={downloadingOffline} style={{ flex: 1, minWidth: 160, padding: 11, borderRadius: 8, border: 'none', background: theme.success, color: '#fff', fontWeight: 800, cursor: 'pointer' }}>
               {downloadingOffline ? 'Downloading...' : '⬇ Sync Offline Catalogue'}
             </button>

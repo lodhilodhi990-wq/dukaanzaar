@@ -145,10 +145,13 @@ export function buildEscPosReceiptBytes({ shopName = 'DukaanZaar POS', shopPhone
 
   for (const item of receipt?.items || []) {
     const qty = Number(item.qty || 1);
+    const basis = Math.max(1, Number(item.basis || 1));
     const price = Number(item.price || 0);
+    const lineAmt = Math.round((qty * price) / basis);
+    const qtyLabel = basis === 1000 ? `${qty}g` : `${qty} x ${price}`;
     const label = `${item.name || 'Item'}${item.variantName ? ` (${item.variantName})` : ''}`;
     lines.push(`${label.slice(0, widthChars)}\n`);
-    lines.push(`${padLR(`  ${qty} x ${price}`, `${currency} ${(qty * price).toFixed(0)}`)}\n`);
+    lines.push(`${padLR(`  ${qtyLabel}`, `${currency} ${lineAmt}`)}\n`);
   }
 
   lines.push(`${line}\n`);
@@ -165,6 +168,10 @@ export function buildEscPosReceiptBytes({ shopName = 'DukaanZaar POS', shopPhone
   lines.push('\x1B\x45\x01');
   lines.push(`${padLR('TOTAL', `${currency} ${Number(receipt?.total || 0).toLocaleString()}`)}\n`);
   lines.push('\x1B\x45\x00');
+  if (receipt?.paidAmount != null) {
+    lines.push(`${padLR('Paid', `${currency} ${Number(receipt.paidAmount).toLocaleString()}`)}\n`);
+    lines.push(`${padLR('Change', `${currency} ${Number(receipt.changeReturned || 0).toLocaleString()}`)}\n`);
+  }
   if (Number(receipt?.loyaltyEarned || 0) > 0) {
     lines.push(`${padLR('POINTS EARNED', `+${receipt.loyaltyEarned} pts`)}\n`);
   }
@@ -195,15 +202,17 @@ export function openBrowserThermalPrint({ shopName = 'DukaanZaar POS', shopPhone
   const rows = (receipt?.items || [])
     .map((item) => {
       const qty = Number(item.qty || 1);
+      const basis = Math.max(1, Number(item.basis || 1));
       const price = Number(item.price || 0);
-      const sub = (qty * price).toFixed(0);
+      const sub = Math.round((qty * price) / basis);
+      const qtyTxt = basis === 1000 ? `${qty}g @ ${price}/kg` : `${qty} &times; ${price}`;
       return `
         <tr>
           <td colspan="2" style="padding-top:4px;font-weight:600;">${esc(item.name)}${item.variantName ? ` (${esc(item.variantName)})` : ''}</td>
         </tr>
         <tr>
-          <td style="color:#444;">${qty} &times; ${price}</td>
-          <td style="text-align:right;font-weight:600;">${esc(currency)} ${sub}</td>
+          <td style="color:#444;">${qtyTxt}</td>
+          <td style="text-align:right;font-weight:600;">${esc(currency)} ${sub.toLocaleString()}</td>
         </tr>`;
     })
     .join('');
@@ -239,6 +248,7 @@ export function openBrowserThermalPrint({ shopName = 'DukaanZaar POS', shopPhone
   ${Number(receipt?.loyaltyRedeemed || 0) > 0 ? `<div style="display:flex;justify-content:space-between;font-size:11px;"><span>Loyalty Redeemed</span><span>-${esc(currency)} ${Number(receipt.loyaltyRedeemed).toLocaleString()}</span></div>` : ''}
   ${Number(receipt?.taxAmount || 0) > 0 ? `<div style="display:flex;justify-content:space-between;font-size:11px;"><span>${esc(receipt?.taxLabel || 'GST')}</span><span>${esc(currency)} ${Number(receipt.taxAmount).toLocaleString()}</span></div>` : ''}
   <div class="total"><span>TOTAL</span><span>${esc(currency)} ${Number(receipt?.total || 0).toLocaleString()}</span></div>
+  ${receipt?.paidAmount != null ? `<div style="display:flex;justify-content:space-between;font-size:11px;"><span>Cash Paid</span><span>${esc(currency)} ${Number(receipt.paidAmount).toLocaleString()}</span></div><div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;"><span>Change Returned</span><span>${esc(currency)} ${Number(receipt.changeReturned || 0).toLocaleString()}</span></div>` : ''}
   ${Number(receipt?.loyaltyEarned || 0) > 0 ? `<div style="font-size:10px;text-align:center;margin-top:2px;">Loyalty Earned: +${Number(receipt.loyaltyEarned)} pts</div>` : ''}
   <div class="line"></div>
   <div class="center" style="font-size:10px;">Thank you! Powered by DukaanZaar POS</div>

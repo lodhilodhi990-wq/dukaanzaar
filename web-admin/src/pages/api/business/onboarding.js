@@ -21,7 +21,16 @@ export default async function handler(req, res) {
     if (!authCtx) return;
 
     if (!authCtx.tenantId && authCtx.role === 'SUPER_ADMIN') {
-      try {
+      if (
+      authCtx.role !== 'SUPER_ADMIN' &&
+      (businessCategoryId !== undefined || businessTypeId !== undefined || enabledModules !== undefined)
+    ) {
+      return res.status(403).json({
+        error: 'Forbidden: Shop Category and Business Type are locked by Super Admin.'
+      });
+    }
+
+    try {
         const shops = await prisma.tenant.findMany({
           where: { id: { not: 'SUPPLIER-POOL' } },
           select: { id: true, name: true, mode: true, businessCategoryId: true, businessTypeId: true, enabledModules: true },
@@ -41,6 +50,15 @@ export default async function handler(req, res) {
     }
 
     if (!authCtx.tenantId) return res.status(400).json({ error: 'Missing tenantId' });
+
+    if (
+      authCtx.role !== 'SUPER_ADMIN' &&
+      (businessCategoryId !== undefined || businessTypeId !== undefined || enabledModules !== undefined)
+    ) {
+      return res.status(403).json({
+        error: 'Forbidden: Shop Category and Business Type are locked by Super Admin.'
+      });
+    }
 
     try {
       const tenant = await withTenantContext(authCtx.tenantId, (tx) =>
@@ -107,6 +125,15 @@ export default async function handler(req, res) {
       printerPaperWidth,
       onboardingCompleted = true
     } = req.body || {};
+
+    if (
+      authCtx.role !== 'SUPER_ADMIN' &&
+      (businessCategoryId !== undefined || businessTypeId !== undefined || enabledModules !== undefined)
+    ) {
+      return res.status(403).json({
+        error: 'Forbidden: Shop Category and Business Type are locked by Super Admin.'
+      });
+    }
 
     try {
       let resolvedType = null;

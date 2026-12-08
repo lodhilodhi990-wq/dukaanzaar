@@ -19,8 +19,20 @@ import {
 
 function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
   const router = useRouter();
-  const [themeKey, setThemeKey] = useState('blue');
-  const [langKey, setLangKey] = useState('en');
+  const [themeKey, setThemeKey] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('dz_pos_theme');
+      if (saved && POS_THEMES[saved]) return saved;
+    }
+    return 'blue';
+  });
+  const [langKey, setLangKey] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = window.localStorage.getItem('dz_pos_lang');
+      if (saved && POS_STRINGS[saved]) return saved;
+    }
+    return 'en';
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [outboxCount, setOutboxCount] = useState(0);
@@ -127,8 +139,10 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
 
       if (onb?.tenant) {
         setShop(onb.tenant);
-        if (onb.tenant.theme && POS_THEMES[onb.tenant.theme]) setThemeKey(onb.tenant.theme);
-        if (onb.tenant.language && POS_STRINGS[onb.tenant.language]) setLangKey(onb.tenant.language);
+        const savedTheme = typeof window !== 'undefined' ? window.localStorage.getItem('dz_pos_theme') : null;
+        const savedLang = typeof window !== 'undefined' ? window.localStorage.getItem('dz_pos_lang') : null;
+        if (!savedTheme && onb.tenant.theme && POS_THEMES[onb.tenant.theme]) setThemeKey(onb.tenant.theme);
+        if (!savedLang && onb.tenant.language && POS_STRINGS[onb.tenant.language]) setLangKey(onb.tenant.language);
       } else if (onb && !onb.tenant) {
         setShop(null);
       }
@@ -347,16 +361,21 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
             {outboxCount > 0 && isOnline && (
               <button onClick={async () => { const r = await flushOfflineOutbox(apiFetch); notify(`Synced ${r.synced} queued bills`, 'success'); reloadAll(); }} style={{ padding: '5px 10px', borderRadius: 6, border: 'none', background: theme.action, color: '#fff', fontWeight: 700, cursor: 'pointer', fontSize: 12 }}>Sync Queue</button>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                const nextTheme = themeKey === 'dark' ? 'blue' : 'dark';
+                setThemeKey(nextTheme);
+                if (typeof window !== 'undefined') window.localStorage.setItem('dz_pos_theme', nextTheme);
+                apiFetch('/api/business/onboarding', { method: 'POST', body: { theme: nextTheme } }).catch(() => {});
+              }}
+              style={{ padding: '5px 10px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, cursor: 'pointer', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' }}
+            >
+              {themeKey === 'dark' ? '☀️ Light' : '🌙 Dark'}
+            </button>
             <button onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})} style={{ padding: '5px 10px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, cursor: 'pointer', fontSize: 12, whiteSpace: 'nowrap' }}>⛶ Fullscreen</button>
           </div>
         </header>
-
-        {requiresBusinessSetup && (
-          <div style={{ margin: '8px 14px 0', padding: '8px 12px', borderRadius: 8, background: '#FEF3C7', border: '1px solid #F59E0B', color: '#92400E', fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <span><strong>Shop Setup Needed:</strong> Select your exact business category, shop type & modules so product autocomplete stays scoped accurately.</span>
-            <Link href="/pos/settings" style={{ padding: '5px 11px', borderRadius: 6, background: '#B45309', color: '#fff', fontWeight: 700, textDecoration: 'none', fontSize: 12 }}>Configure Business Type →</Link>
-          </div>
-        )}
 
         {toast && (
           <div style={{ margin: '8px 14px 0', padding: '9px 14px', borderRadius: 8, background: toast.tone === 'danger' ? '#DC2626' : '#16A34A', color: '#fff', fontWeight: 700, fontSize: 13 }}>
@@ -413,8 +432,14 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
               apiFetch={apiFetch}
               onReloadAll={reloadAll}
               onApplyUiSettings={({ themeKey: tk, langKey: lk }) => {
-                if (tk) setThemeKey(tk);
-                if (lk) setLangKey(lk);
+                if (tk && POS_THEMES[tk]) {
+                  setThemeKey(tk);
+                  if (typeof window !== 'undefined') window.localStorage.setItem('dz_pos_theme', tk);
+                }
+                if (lk && POS_STRINGS[lk]) {
+                  setLangKey(lk);
+                  if (typeof window !== 'undefined') window.localStorage.setItem('dz_pos_lang', lk);
+                }
                 apiFetch('/api/business/onboarding', { method: 'POST', body: { ...(tk ? { theme: tk } : {}), ...(lk ? { language: lk } : {}) } }).catch(() => {});
               }}
               installPromptEvent={installPromptEvent}
