@@ -683,20 +683,29 @@ export default function PosTerminalPanel({
                     </button>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: Math.max(0, Number(x.qty) - (lineBasis === 1000 ? 50 : 1)) } : x)).filter((x) => x.qty > 0) }))} style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}>-</button>
+                    <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: Math.max(0, Number(x.qty || 0) - (lineBasis === 1000 ? 50 : 1)) } : x)).filter((x) => Number(x.qty) > 0) }))} style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}>-</button>
                     <input
                       type="number"
                       min="1"
+                      placeholder={lineBasis === 1000 ? 'grams' : 'qty'}
                       value={it.qty}
+                      onFocus={(e) => e.target.select()}
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => {
-                        const val = Math.max(1, Number(e.target.value || 1));
+                        const raw = e.target.value;
+                        const val = raw === '' ? '' : Math.max(0, Number(raw));
                         updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: val } : x)) }));
                       }}
+                      onBlur={() => {
+                        if (it.qty === '' || Number(it.qty) <= 0) {
+                          updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: 1 } : x)) }));
+                        }
+                      }}
                       aria-label={lineBasis === 1000 ? 'Weight in grams' : 'Quantity'}
-                      style={{ width: lineBasis === 1000 ? 54 : 38, textAlign: 'center', fontSize: 12, fontWeight: 700, padding: '2px 3px', borderRadius: 5, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }}
+                      style={{ width: lineBasis === 1000 ? 58 : 42, textAlign: 'center', fontSize: 12, fontWeight: 700, padding: '3px 4px', borderRadius: 5, border: `1px solid ${theme.action}`, background: theme.bg, color: theme.text }}
                     />
-                    <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: Number(x.qty) + (lineBasis === 1000 ? 50 : 1) } : x)) }))} style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}>+</button>
+                    {lineBasis === 1000 && <span style={{ fontSize: 11, fontWeight: 700, color: theme.muted }}>g</span>}
+                    <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: Number(x.qty || 0) + (lineBasis === 1000 ? 50 : 1) } : x)) }))} style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}>+</button>
                     <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.filter((_, i) => i !== idx) }))} title="Remove" style={{ width: 24, height: 24, borderRadius: 6, border: 'none', background: theme.danger, color: '#fff', cursor: 'pointer', fontWeight: 700 }}>×</button>
                   </div>
                 </div>
