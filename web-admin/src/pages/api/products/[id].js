@@ -38,10 +38,12 @@ export default async function handler(req, res) {
       customAttributes,
       imagePath,
       variantId,
+      variantName,
       price,
       cost,
       wholesalePrice,
       unit,
+      quantity,
       quantityDelta,
       note = 'Manual edit'
     } = req.body || {};
@@ -77,30 +79,36 @@ export default async function handler(req, res) {
         let priceChanged = false;
         let updatedVariant = targetVar || null;
 
-        if (targetVar && (price !== undefined || cost !== undefined || wholesalePrice !== undefined || unit !== undefined || quantityDelta !== undefined)) {
+        if (targetVar && (variantName !== undefined || price !== undefined || cost !== undefined || wholesalePrice !== undefined || unit !== undefined || quantity !== undefined || quantityDelta !== undefined)) {
           const newPrice = price !== undefined ? Math.max(0, Number(price)) : targetVar.price;
           priceChanged = newPrice !== targetVar.price;
+          const computedDelta = quantity !== undefined
+            ? Math.round(Number(quantity)) - Number(targetVar.quantity || 0)
+            : (quantityDelta !== undefined ? Math.round(Number(quantityDelta)) : 0);
 
-          // Permanent QR payload NEVER changes on price/cost update!
+          // Permanent QR payload NEVER changes on price/cost/stock update!
           updatedVariant = await tx.variant.update({
             where: { id: targetVar.id },
             data: {
+              ...(variantName !== undefined ? { name: variantName ? String(variantName).trim() : 'Standard' } : {}),
               price: newPrice,
               ...(cost !== undefined ? { cost: Math.max(0, Number(cost)) } : {}),
               ...(wholesalePrice !== undefined ? { wholesalePrice: Math.max(0, Number(wholesalePrice)) } : {}),
               ...(unit ? { unit: String(unit) } : {}),
-              ...(quantityDelta !== undefined ? { quantity: { increment: Math.round(Number(quantityDelta)) } } : {}),
+              ...(quantity !== undefined
+                ? { quantity: Math.max(0, Math.round(Number(quantity))) }
+                : (quantityDelta !== undefined ? { quantity: { increment: Math.round(Number(quantityDelta)) } } : {})),
               version: { increment: 1 }
             }
           });
 
-          if (quantityDelta !== undefined && Number(quantityDelta) !== 0) {
+          if (computedDelta !== 0) {
             await tx.stockMovement.create({
               data: {
                 tenantId,
                 variantId: updatedVariant.id,
-                movementType: Number(quantityDelta) > 0 ? 'ADJUSTMENT' : 'ADJUSTMENT',
-                delta: Math.round(Number(quantityDelta)),
+                movementType: 'ADJUSTMENT',
+                delta: computedDelta,
                 balanceAfter: updatedVariant.quantity,
                 actor: authCtx.email || 'pos-user',
                 note: String(note)

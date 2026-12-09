@@ -50,6 +50,8 @@ export default function InventoryLabelsPanel({
   const [filterText, setFilterText] = useState('');
   const [csvText, setCsvText] = useState('name,brand,variant,price,cost,qty,unit\nTapal Danedar Tea,Tapal,190g Soft Pack,420,350,24,pack');
   const [bulkPreview, setBulkPreview] = useState(null);
+  const [editItem, setEditItem] = useState(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Label Studio state
   const [labelCart, setLabelCart] = useState([]);
@@ -525,12 +527,83 @@ export default function InventoryLabelsPanel({
 
   // Inventory & Bulk CSV Import View
   const filtered = products.filter((p) => `${p.name} ${p.brand || ''} ${p.variants?.[0]?.skuBarcode || ''}`.toLowerCase().includes(filterText.toLowerCase()));
+
+  const openEditModal = (p) => {
+    const v = p.variants?.[0] || {};
+    setEditItem({
+      id: p.id,
+      variantId: v.id,
+      name: p.name || '',
+      brand: p.brand || '',
+      category: p.category || '',
+      variantName: v.name || 'Standard',
+      price: String(v.price ?? 0),
+      cost: String(v.cost ?? 0),
+      quantity: String(v.quantity ?? 0),
+      unit: v.unit || 'pcs',
+      imagePath: p.imagePath || ''
+    });
+  };
+
+  const saveEditModal = async () => {
+    if (!editItem) return;
+    if (!editItem.name.trim()) {
+      notify('Product name is required', 'danger');
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await apiFetch(`/api/products/${editItem.id}`, {
+        method: 'PATCH',
+        body: {
+          name: editItem.name.trim(),
+          brand: editItem.brand.trim() || null,
+          category: editItem.category.trim() || null,
+          variantId: editItem.variantId,
+          variantName: editItem.variantName.trim() || 'Standard',
+          price: Math.max(0, Number(editItem.price || 0)),
+          cost: Math.max(0, Number(editItem.cost || 0)),
+          quantity: Math.max(0, Math.round(Number(editItem.quantity || 0))),
+          unit: editItem.unit || 'pcs',
+          imagePath: editItem.imagePath || null,
+          note: 'Edited from Maal / Stock'
+        }
+      });
+      notify(`Updated "${editItem.name.trim()}" (QR preserved)`, 'success');
+      setEditItem(null);
+      await onReloadAll();
+    } catch (err) {
+      notify(err.message || 'Update failed', 'danger');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const deleteProduct = async (p) => {
+    if (!window.confirm(`Delete "${p.name}" from active stock?`)) return;
+    try {
+      await apiFetch(`/api/products/${p.id}`, { method: 'DELETE' });
+      notify(`Deleted "${p.name}"`, 'success');
+      await onReloadAll();
+    } catch (err) {
+      notify(err.message || 'Delete failed', 'danger');
+    }
+  };
+
   return (
     <div className="dz-two-col-form">
       <div style={{ background: theme.surface, border: `1px solid ${theme.border}`, borderRadius: 12, padding: 16, minWidth: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
           <h2 style={{ margin: 0 }}>Shop Inventory ({filtered.length})</h2>
-          <input placeholder="Filter inventory..." value={filterText} onChange={(e) => setFilterText(e.target.value)} style={{ padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <input placeholder="Filter inventory..." value={filterText} onChange={(e) => setFilterText(e.target.value)} style={{ padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+            <Link
+              href="/pos/products/new"
+              style={{ padding: '8px 12px', borderRadius: 8, background: theme.primary, color: '#fff', fontSize: 12, fontWeight: 700, textDecoration: 'none', whiteSpace: 'nowrap' }}
+            >
+              ➕ Add Item
+            </Link>
+          </div>
         </div>
         <div style={{ overflowX: 'auto', maxHeight: '70vh' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
@@ -591,16 +664,14 @@ export default function InventoryLabelsPanel({
                       >+10 Stock</button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          const np = window.prompt(`New price for ${p.name} (QR stays permanent):`, String(v.price || 0));
-                          if (np !== null && !isNaN(Number(np))) {
-                            await apiFetch(`/api/products/${p.id}`, { method: 'PATCH', body: { variantId: v.id, price: Number(np) } });
-                            notify(`Updated price to ${np}. QR preserved.`, 'success');
-                            onReloadAll();
-                          }
-                        }}
-                        style={{ padding: '4px 8px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surfaceAlt, color: theme.text, fontSize: 11, cursor: 'pointer' }}
-                      >Edit Price</button>
+                        onClick={() => openEditModal(p)}
+                        style={{ padding: '4px 8px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surfaceAlt, color: theme.text, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >✏️ Edit</button>
+                      <button
+                        type="button"
+                        onClick={() => deleteProduct(p)}
+                        style={{ padding: '4px 8px', borderRadius: 6, border: 'none', background: '#EF4444', color: '#fff', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >🗑️ Delete</button>
                     </td>
                   </tr>
                 );
@@ -628,6 +699,97 @@ export default function InventoryLabelsPanel({
         </div>
         {bulkPreview && <pre style={{ marginTop: 10, fontSize: 11, background: theme.bg, padding: 8, borderRadius: 8, overflowX: 'auto' }}>{JSON.stringify(bulkPreview, null, 2)}</pre>}
       </div>
+
+      {editItem && (
+        <div
+          style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(15, 23, 42, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          onClick={() => !savingEdit && setEditItem(null)}
+        >
+          <div
+            style={{ width: '100%', maxWidth: 480, background: theme.surface, color: theme.text, borderRadius: 14, border: `1px solid ${theme.border}`, padding: 18, boxShadow: '0 20px 50px rgba(0,0,0,0.3)', maxHeight: '90vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h3 style={{ margin: 0, fontSize: 17 }}>✏️ Edit Product &amp; Stock</h3>
+              <button type="button" onClick={() => setEditItem(null)} style={{ border: 'none', background: 'transparent', color: theme.muted, fontSize: 18, cursor: 'pointer' }}>✕</button>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12, padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg }}>
+              <ProductThumbnail imagePath={editItem.imagePath} name={editItem.name || 'Item'} apiFetch={apiFetch} theme={theme} size={46} />
+              <label style={{ padding: '6px 10px', borderRadius: 6, background: theme.primary, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+                📷 Change Photo
+                <input
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    try {
+                      const res = await uploadOrCompressProductImage(file, apiFetch);
+                      setEditItem((prev) => prev ? { ...prev, imagePath: res.imagePath } : prev);
+                    } catch (err) {
+                      notify(err.message || 'Image failed', 'danger');
+                    }
+                  }}
+                />
+              </label>
+              {editItem.imagePath && (
+                <button type="button" onClick={() => setEditItem((prev) => ({ ...prev, imagePath: '' }))} style={{ padding: '6px 10px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surfaceAlt, color: theme.text, fontSize: 12, cursor: 'pointer' }}>
+                  Remove
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <label style={{ gridColumn: '1 / -1', fontSize: 12, fontWeight: 700 }}>
+                Item Name *
+                <input value={editItem.name} onChange={(e) => setEditItem({ ...editItem, name: e.target.value })} style={{ width: '100%', marginTop: 4, padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                Brand
+                <input value={editItem.brand} onChange={(e) => setEditItem({ ...editItem, brand: e.target.value })} style={{ width: '100%', marginTop: 4, padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                Variant
+                <input value={editItem.variantName} onChange={(e) => setEditItem({ ...editItem, variantName: e.target.value })} style={{ width: '100%', marginTop: 4, padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                Selling Price (PKR)
+                <input type="number" min="0" value={editItem.price} onChange={(e) => setEditItem({ ...editItem, price: e.target.value })} style={{ width: '100%', marginTop: 4, padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                Purchase Cost (PKR)
+                <input type="number" min="0" value={editItem.cost} onChange={(e) => setEditItem({ ...editItem, cost: e.target.value })} style={{ width: '100%', marginTop: 4, padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                Stock Quantity
+                <input type="number" min="0" value={editItem.quantity} onChange={(e) => setEditItem({ ...editItem, quantity: e.target.value })} style={{ width: '100%', marginTop: 4, padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 700 }}>
+                Unit
+                <select value={editItem.unit} onChange={(e) => setEditItem({ ...editItem, unit: e.target.value })} style={{ width: '100%', marginTop: 4, padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }}>
+                  {['pcs', 'pack', 'kg', 'g', 'ltr', 'strip', 'box', 'carton', 'pair', 'suit', 'ft', 'mtr', 'service'].map((u) => <option key={u} value={u}>{u}</option>)}
+                </select>
+              </label>
+              <label style={{ gridColumn: '1 / -1', fontSize: 12, fontWeight: 700 }}>
+                Category
+                <input value={editItem.category} onChange={(e) => setEditItem({ ...editItem, category: e.target.value })} style={{ width: '100%', marginTop: 4, padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }} />
+              </label>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
+              <button type="button" disabled={savingEdit} onClick={() => setEditItem(null)} style={{ padding: '8px 14px', borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.surfaceAlt, color: theme.text, fontWeight: 700, cursor: 'pointer' }}>
+                Cancel
+              </button>
+              <button type="button" disabled={savingEdit} onClick={saveEditModal} style={{ padding: '8px 16px', borderRadius: 8, border: 'none', background: theme.primary, color: '#fff', fontWeight: 700, cursor: 'pointer' }}>
+                {savingEdit ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
