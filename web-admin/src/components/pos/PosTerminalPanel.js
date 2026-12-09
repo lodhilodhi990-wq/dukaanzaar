@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { searchSmartAutocomplete } from '../../lib/catalogueEngine';
 import { printReceiptSmart, getAutoPrintEnabled } from '../../lib/usbPrinter';
+import ProductThumbnail from './ProductThumbnail';
 import {
   offlineSearchAutocomplete,
   offlineResolveScanCode,
@@ -554,11 +555,6 @@ export default function PosTerminalPanel({
               const v = (p.variants || [])[0] || {};
               const qty = Number(v.quantity ?? 0);
               const isLow = qty <= (p.lowStockLimit || 5);
-              const imgUrl = p.imagePath
-                ? (String(p.imagePath).startsWith('http') || String(p.imagePath).startsWith('/') || String(p.imagePath).startsWith('data:')
-                    ? p.imagePath
-                    : `/api/media/download?path=${encodeURIComponent(p.imagePath)}`)
-                : null;
               return (
                 <div
                   key={p.id}
@@ -573,18 +569,7 @@ export default function PosTerminalPanel({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
-                    {imgUrl ? (
-                      <img
-                        src={imgUrl}
-                        alt={p.name}
-                        style={{ width: 42, height: 42, borderRadius: 8, objectFit: 'cover', flexShrink: 0, border: `1px solid ${theme.border}`, background: theme.surfaceAlt }}
-                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                      />
-                    ) : (
-                      <div style={{ width: 42, height: 42, borderRadius: 8, flexShrink: 0, background: theme.surfaceAlt, border: `1px solid ${theme.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 15, color: theme.primary }}>
-                        {String(p.name || '?').slice(0, 2).toUpperCase()}
-                      </div>
-                    )}
+                    <ProductThumbnail product={p} apiFetch={apiFetch} theme={theme} size={viewMode === 'GRID' ? 48 : 40} />
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 700, fontSize: 13, color: theme.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
                       <div style={{ fontSize: 11, color: theme.muted }}>

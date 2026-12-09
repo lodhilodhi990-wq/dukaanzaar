@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { getBusinessTypeById } from '../../data/businessTaxonomy';
 import { searchSmartAutocomplete } from '../../lib/catalogueEngine';
 import { offlineSearchAutocomplete } from '../../lib/offline/posIndexedDb';
+import ProductThumbnail, { uploadOrCompressProductImage } from './ProductThumbnail';
 
 const FAMILY_VARIANT_CHIPS = {
   DATA_CABLE: ['1m Standard PVC', '1.2m Braided Nylon Fast Data', '2m Extended Length Fast Charge'],
@@ -43,6 +44,7 @@ export default function InventoryLabelsPanel({
   const [duplicateAlert, setDuplicateAlert] = useState(null);
   const [createdQrPreview, setCreatedQrPreview] = useState(null);
   const [savingProduct, setSavingProduct] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   // Inventory & Bulk CSV Import state
   const [filterText, setFilterText] = useState('');
@@ -139,7 +141,8 @@ export default function InventoryLabelsPanel({
       price: isMerchant && s.suggestedPrice > 0 ? String(s.suggestedPrice) : '',
       cost: isMerchant && s.suggestedCost > 0 ? String(s.suggestedCost) : '',
       unit: s.defaultUnit || 'pcs',
-      skuBarcode: s.sku || ''
+      skuBarcode: s.sku || '',
+      imagePath: isMerchant && s.imagePath ? s.imagePath : ''
     }));
     setAcOpen(false);
     setAcHits([]);
@@ -343,7 +346,48 @@ export default function InventoryLabelsPanel({
               <option value="">-- Supplier (Optional) --</option>
               {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            <input placeholder="Image URL / Path (Optional)" value={form.imagePath} onChange={(e) => setForm({ ...form, imagePath: e.target.value })} style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, width: '100%' }} />
+            <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg }}>
+              <ProductThumbnail imagePath={form.imagePath} name={form.name || 'Item'} apiFetch={apiFetch} theme={theme} size={46} />
+              <label style={{ padding: '7px 12px', borderRadius: 8, background: theme.primary, color: '#fff', fontSize: 12, fontWeight: 700, cursor: uploadingPhoto ? 'wait' : 'pointer', whiteSpace: 'nowrap' }}>
+                {uploadingPhoto ? 'Uploading...' : '📷 Upload Photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingPhoto}
+                  style={{ display: 'none' }}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setUploadingPhoto(true);
+                    try {
+                      const res = await uploadOrCompressProductImage(file, apiFetch);
+                      setForm((prev) => ({ ...prev, imagePath: res.imagePath }));
+                      notify('Photo attached! Save product to apply.', 'success');
+                    } catch (err) {
+                      notify(err.message || 'Could not process image', 'danger');
+                    } finally {
+                      setUploadingPhoto(false);
+                    }
+                  }}
+                />
+              </label>
+              <input
+                placeholder="Or paste Image URL / Path (Optional)"
+                value={form.imagePath}
+                onChange={(e) => setForm({ ...form, imagePath: e.target.value })}
+                style={{ flex: 1, minWidth: 180, padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text }}
+              />
+              {form.imagePath && (
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, imagePath: '' })}
+                  style={{ padding: '7px 10px', borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.surfaceAlt, color: theme.text, fontSize: 12, cursor: 'pointer' }}
+                >
+                  ✕ Clear
+                </button>
+              )}
+            </div>
             {activeModules.includes('PHARMACY') && (
               <>
                 <input placeholder="Batch Number" value={form.batchNumber} onChange={(e) => setForm({ ...form, batchNumber: e.target.value })} style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, width: '100%' }} />
@@ -500,11 +544,42 @@ export default function InventoryLabelsPanel({
                 const v = p.variants?.[0] || {};
                 return (
                   <tr key={p.id} style={{ borderBottom: `1px solid ${theme.border}` }}>
-                    <td style={{ padding: 8 }}><strong>{p.name}</strong><div style={{ fontSize: 11, color: theme.muted }}>{p.brand || ''} {v.name !== 'Standard' ? v.name : ''}</div></td>
+                    <td style={{ padding: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <ProductThumbnail product={p} apiFetch={apiFetch} theme={theme} size={36} />
+                        <div>
+                          <strong>{p.name}</strong>
+                          <div style={{ fontSize: 11, color: theme.muted }}>{p.brand || ''} {v.name !== 'Standard' ? v.name : ''}</div>
+                        </div>
+                      </div>
+                    </td>
                     <td style={{ padding: 8, fontFamily: 'monospace', fontSize: 11 }}>{v.skuBarcode || '—'}</td>
                     <td style={{ padding: 8, fontWeight: 700 }}>{v.price || 0}</td>
                     <td style={{ padding: 8 }}>{v.quantity || 0} {v.unit}</td>
-                    <td style={{ padding: 8, display: 'flex', gap: 6 }}>
+                    <td style={{ padding: 8, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      <label
+                        style={{ padding: '4px 8px', borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surfaceAlt, color: theme.text, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        📷 Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          style={{ display: 'none' }}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            try {
+                              const res = await uploadOrCompressProductImage(file, apiFetch);
+                              await apiFetch(`/api/products/${p.id}`, { method: 'PATCH', body: { imagePath: res.imagePath } });
+                              notify(`Updated photo for ${p.name}`, 'success');
+                              onReloadAll();
+                            } catch (err) {
+                              notify(err.message || 'Photo update failed', 'danger');
+                            }
+                          }}
+                        />
+                      </label>
                       <button
                         type="button"
                         onClick={async () => {

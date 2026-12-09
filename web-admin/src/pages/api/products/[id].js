@@ -36,6 +36,7 @@ export default async function handler(req, res) {
       lowStockLimit,
       warrantyMonths,
       customAttributes,
+      imagePath,
       variantId,
       price,
       cost,
@@ -64,6 +65,7 @@ export default async function handler(req, res) {
             ...(lowStockLimit !== undefined ? { lowStockLimit: Number(lowStockLimit) } : {}),
             ...(warrantyMonths !== undefined ? { warrantyMonths: warrantyMonths ? Number(warrantyMonths) : null } : {}),
             ...(customAttributes !== undefined ? { customAttributes } : {}),
+            ...(imagePath !== undefined ? { imagePath: imagePath ? String(imagePath).trim() : null } : {}),
             version: { increment: 1 }
           }
         });

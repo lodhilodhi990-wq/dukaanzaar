@@ -56,6 +56,7 @@ export default async function handler(req, res) {
       expiryDate = null,
       serialRequired = false,
       customAttributes = null,
+      imagePath = null,
       aiSuggested = false,
       actionOnDuplicate = null // null -> check & reject 409 | 'RESTOCK' | 'ADD_VARIANT' | 'FORCE_CREATE'
     } = req.body || {};
@@ -89,6 +90,12 @@ export default async function handler(req, res) {
         // Restock existing product keeping its permanent QR & SKU intact
         if (duplicates.length > 0 && actionOnDuplicate === 'RESTOCK') {
           const targetDup = duplicates[0];
+          if (imagePath) {
+            await tx.product.update({
+              where: { id: targetDup.productId },
+              data: { imagePath: String(imagePath).trim() }
+            });
+          }
           const updatedVariant = await tx.variant.update({
             where: { id: targetDup.variantId },
             data: {
@@ -202,6 +209,7 @@ export default async function handler(req, res) {
             lowStockLimit: Number(lowStockLimit || 5),
             warrantyMonths: warrantyMonths ? Number(warrantyMonths) : null,
             customAttributes,
+            imagePath: imagePath ? String(imagePath).trim() : null,
             aiSuggested: Boolean(aiSuggested),
             variants: {
               create: {
