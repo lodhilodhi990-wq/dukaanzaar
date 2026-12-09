@@ -35,8 +35,8 @@ export default function BackofficeAiSettingsPanel({
   const [aiResponse, setAiResponse] = useState(null);
   const [photoHints, setPhotoHints] = useState('');
 
-  // Onboarding / Settings state (explicitly tracks shop's persisted selection without spoofing defaults)
-  const [selCatId, setSelCatId] = useState(shop?.businessCategoryId || 'CAT-01');
+  // Onboarding / Settings state (never spoofs defaults before shop loads)
+  const [selCatId, setSelCatId] = useState(shop?.businessCategoryId || '');
   const [selTypeId, setSelTypeId] = useState(shop?.businessTypeId || '');
   const [selModules, setSelModules] = useState(Array.isArray(shop?.enabledModules) ? shop.enabledModules : []);
   const [offlineMeta, setOfflineMeta] = useState(null);
@@ -403,8 +403,11 @@ export default function BackofficeAiSettingsPanel({
       }
     };
 
-    const assignedCat = BUSINESS_CATEGORIES.find((c) => c.code === selCatId);
-    const assignedBt = BUSINESS_TYPES.find((t) => t.id === selTypeId);
+    const activeCatId = shop?.businessCategoryId || selCatId;
+    const activeTypeId = shop?.businessTypeId || selTypeId;
+    const activeMods = Array.isArray(shop?.enabledModules) ? shop.enabledModules : selModules;
+    const assignedCat = BUSINESS_CATEGORIES.find((c) => c.code === activeCatId);
+    const assignedBt = BUSINESS_TYPES.find((t) => t.id === activeTypeId);
 
     return (
       <div className="dz-two-col-form">
@@ -418,19 +421,19 @@ export default function BackofficeAiSettingsPanel({
             <div>
               <div style={{ fontSize: 11, color: theme.muted, fontWeight: 700 }}>MAIN CATEGORY</div>
               <div style={{ fontSize: 15, fontWeight: 800 }}>
-                {assignedCat ? `${assignedCat.icon} ${assignedCat.code} — ${assignedCat.name}` : (selCatId || 'Assigned by Super Admin')}
+                {!shop ? 'Loading shop profile...' : (assignedCat ? `${assignedCat.icon} ${assignedCat.code} — ${assignedCat.name}` : (activeCatId || shop.mode || 'Assigned by Super Admin'))}
               </div>
             </div>
             <div>
               <div style={{ fontSize: 11, color: theme.muted, fontWeight: 700 }}>BUSINESS TYPE</div>
               <div style={{ fontSize: 15, fontWeight: 800 }}>
-                {assignedBt ? assignedBt.name : (shop?.mode || 'Assigned by Super Admin')}
+                {!shop ? 'Loading...' : (assignedBt ? assignedBt.name : (shop.mode || 'Assigned by Super Admin'))}
               </div>
             </div>
             <div>
               <div style={{ fontSize: 11, color: theme.muted, fontWeight: 700, marginBottom: 4 }}>ENABLED MODULES</div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {(selModules || []).length > 0 ? (selModules || []).map((code) => {
+                {(activeMods || []).length > 0 ? (activeMods || []).map((code) => {
                   const mod = SPECIALIZED_MODULES.find((m) => m.code === code);
                   return (
                     <span key={code} style={{ padding: '4px 9px', borderRadius: 99, background: theme.surfaceAlt, border: `1px solid ${theme.border}`, fontSize: 12, fontWeight: 700 }}>

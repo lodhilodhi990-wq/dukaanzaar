@@ -109,9 +109,11 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
 
   const reloadAll = useCallback(async () => {
     // 1. Instant stale-while-revalidate hydration from local cache + IndexedDB (<20ms)
+    const userCacheKey = `dz_shop_cache_v2_${String(user?.email || 'anon').toLowerCase()}`;
     if (typeof window !== 'undefined') {
       try {
-        const cachedShopRaw = window.localStorage.getItem('dz_shop_cache_v1');
+        window.localStorage.removeItem('dz_shop_cache_v1');
+        const cachedShopRaw = window.localStorage.getItem(userCacheKey);
         if (cachedShopRaw) {
           const cached = JSON.parse(cachedShopRaw);
           if (cached?.tenant) {
@@ -134,16 +136,18 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
       ]);
 
       const onb = onbRes.status === 'fulfilled' ? onbRes.value : null;
+      const ov = ovRes.status === 'fulfilled' ? ovRes.value : null;
       if (onb?.availableTenants) setAvailableTenants(onb.availableTenants);
       setRequiresBusinessSetup(Boolean(onb?.requiresBusinessSetup));
 
-      if (onb?.tenant) {
-        setShop(onb.tenant);
+      const resolvedTenant = onb?.tenant || ov?.tenant || null;
+      if (resolvedTenant) {
+        setShop(resolvedTenant);
         const savedTheme = typeof window !== 'undefined' ? window.localStorage.getItem('dz_pos_theme') : null;
         const savedLang = typeof window !== 'undefined' ? window.localStorage.getItem('dz_pos_lang') : null;
-        if (!savedTheme && onb.tenant.theme && POS_THEMES[onb.tenant.theme]) setThemeKey(onb.tenant.theme);
-        if (!savedLang && onb.tenant.language && POS_STRINGS[onb.tenant.language]) setLangKey(onb.tenant.language);
-      } else if (onb && !onb.tenant) {
+        if (!savedTheme && resolvedTenant.theme && POS_THEMES[resolvedTenant.theme]) setThemeKey(resolvedTenant.theme);
+        if (!savedLang && resolvedTenant.language && POS_STRINGS[resolvedTenant.language]) setLangKey(resolvedTenant.language);
+      } else if (onb && !onb.tenant && !ov?.tenant) {
         setShop(null);
       }
 
@@ -152,12 +156,11 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
         setProducts(prodList);
         await cacheShopProductsOffline(prodList);
       }
-      const ov = ovRes.status === 'fulfilled' ? ovRes.value : null;
       if (ov) setOverview(ov);
 
-      if (typeof window !== 'undefined' && onb?.tenant) {
+      if (typeof window !== 'undefined' && resolvedTenant) {
         try {
-          window.localStorage.setItem('dz_shop_cache_v1', JSON.stringify({ tenant: onb.tenant, overview: ov }));
+          window.localStorage.setItem(userCacheKey, JSON.stringify({ tenant: resolvedTenant, overview: ov }));
         } catch {}
       }
     } catch {
@@ -166,7 +169,7 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
     }
     const q = await getOfflineOutbox();
     setOutboxCount(q.length);
-  }, [apiFetch]);
+  }, [apiFetch, user?.email]);
 
   useEffect(() => {
     setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -268,7 +271,7 @@ function PosWorkspace({ user, signOutUser, activeTab = 'pos' }) {
   ];
 
   const activeBt = getBusinessTypeById(shop?.businessTypeId);
-  const businessLabel = activeBt?.name || (shop?.mode && shop.mode !== 'CUSTOM' ? `${shop.mode} Shop` : 'Business Setup Required');
+  const businessLabel = !shop ? 'Loading...' : (activeBt?.name || (shop?.mode && shop.mode !== 'CUSTOM' ? `${shop.mode} Shop` : 'Standard Shop'));
 
   return (
     <div dir={strings.dir} className="dz-app-shell" style={{ background: theme.bg, color: theme.text }}>
