@@ -71,6 +71,25 @@ export default function PosTerminalPanel({
 
   const allowWeightToggle = shopSupportsWeightBilling(shop);
 
+  // Clean up any stale g/kg weight-mode items in held bills when shop does not use weight billing
+  useEffect(() => {
+    if (!shop?.businessTypeId || allowWeightToggle) return;
+    const hasStaleWeightItem = heldBills.some((b) =>
+      (b.items || []).some((it) => Number(it.basis || 1) === 1000 && !['g', 'gram', 'kg', 'ml', 'l'].includes(String(it.unit || '').toLowerCase()))
+    );
+    if (!hasStaleWeightItem) return;
+    setHeldBills((prev) =>
+      prev.map((b) => ({
+        ...b,
+        items: (b.items || []).map((it) =>
+          Number(it.basis || 1) === 1000 && !['g', 'gram', 'kg', 'ml', 'l'].includes(String(it.unit || '').toLowerCase())
+            ? { ...it, basis: 1, qty: 1 }
+            : it
+        )
+      }))
+    );
+  }, [shop?.businessTypeId, allowWeightToggle, heldBills, setHeldBills]);
+
   const updateCurrentBill = (updater) => {
     setHeldBills((prev) =>
       prev.map((b, idx) => (idx === activeBillIndex ? (typeof updater === 'function' ? updater(b) : { ...b, ...updater }) : b))
@@ -633,7 +652,8 @@ export default function PosTerminalPanel({
           ) : currentBill.items.map((it, idx) => {
             const lineBasis = Math.max(1, Number(it.basis || 1));
             const lineTotal = Math.round((Number(it.price || 0) * Number(it.qty || 0)) / lineBasis);
-            const isWeight = lineBasis === 1000 || ['g', 'gram', 'kg', 'ml', 'l'].includes(String(it.unit || '').toLowerCase());
+            const isWeightUnit = ['g', 'gram', 'kg', 'ml', 'l'].includes(String(it.unit || '').toLowerCase());
+            const isWeight = allowWeightToggle && (lineBasis === 1000 || isWeightUnit);
             return (
               <div
                 key={`${it.variantId || it.name}-${idx}`}
