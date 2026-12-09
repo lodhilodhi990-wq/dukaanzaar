@@ -325,3 +325,46 @@ export function getBusinessTypeById(idOrCode) {
     BUSINESS_TYPES.find((t) => t.id === key || t.code === key || t.name.toUpperCase() === key) || null
   );
 }
+
+const WEIGHT_MODULES = new Set(['GROCERY', 'FRUIT_VEG', 'BAKERY', 'JEWELLERY', 'WHOLESALE', 'CUSTOM_BUSINESS']);
+const WEIGHT_UNITS = new Set(['kg', 'g', 'gram', 'grams', 'ltr', 'ml']);
+
+/**
+ * Returns the ordered list of allowed measurement units for a shop's primary +
+ * secondary business types (e.g. Tech -> ['pcs','box','set','mtr','pack'];
+ * Medical -> ['strip','box','bottle','pcs','pack']).
+ */
+export function getUnitsForShop(shop) {
+  const units = [];
+  const addUnits = (btId) => {
+    const bt = getBusinessTypeById(btId);
+    if (bt?.defaultUnits) {
+      for (const u of bt.defaultUnits) {
+        if (!units.includes(u)) units.push(u);
+      }
+    }
+  };
+  addUnits(shop?.businessTypeId);
+  if (Array.isArray(shop?.additionalBusinessTypeIds)) {
+    for (const extraId of shop.additionalBusinessTypeIds) addUnits(extraId);
+  }
+  if (units.length === 0) {
+    return ['pcs', 'pack', 'box', 'set', 'unit'];
+  }
+  if (!units.includes('pcs')) units.unshift('pcs');
+  return units;
+}
+
+/**
+ * Returns true only when the shop's business category/modules actually use
+ * weight-based (gram/kg) billing (e.g. Grocery, Produce, Bakery, Jewellery).
+ */
+export function shopSupportsWeightBilling(shop) {
+  const units = getUnitsForShop(shop);
+  if (units.some((u) => WEIGHT_UNITS.has(String(u).toLowerCase()))) return true;
+  const bt = getBusinessTypeById(shop?.businessTypeId);
+  const modules = Array.isArray(shop?.enabledModules) && shop.enabledModules.length > 0
+    ? shop.enabledModules
+    : (bt?.enabledModules || []);
+  return modules.some((m) => WEIGHT_MODULES.has(m));
+}

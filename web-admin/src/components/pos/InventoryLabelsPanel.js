@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { getBusinessTypeById } from '../../data/businessTaxonomy';
+import { getBusinessTypeById, getUnitsForShop } from '../../data/businessTaxonomy';
 import { searchSmartAutocomplete } from '../../lib/catalogueEngine';
 import { offlineSearchAutocomplete } from '../../lib/offline/posIndexedDb';
 import ProductThumbnail, { uploadOrCompressProductImage } from './ProductThumbnail';
@@ -62,6 +62,7 @@ export default function InventoryLabelsPanel({
 
   const activeBt = getBusinessTypeById(shop?.businessTypeId);
   const activeModules = shop?.enabledModules || activeBt?.enabledModules || [];
+  const shopUnits = getUnitsForShop(shop);
   const suppliers = overview?.suppliers || [];
 
   useEffect(() => {
@@ -342,7 +343,7 @@ export default function InventoryLabelsPanel({
             <input type="number" min="0" placeholder="Selling Price (PKR) *" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, width: '100%' }} />
             <input type="number" min="0" placeholder="Stock Quantity *" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, width: '100%' }} />
             <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, width: '100%' }}>
-              {['pcs', 'pack', 'kg', 'g', 'ltr', 'strip', 'box', 'carton', 'pair', 'suit', 'ft', 'mtr', 'service'].map((u) => <option key={u} value={u}>{u}</option>)}
+              {[...new Set([...shopUnits, ...(form.unit ? [form.unit] : [])])].map((u) => <option key={u} value={u}>{u}</option>)}
             </select>
             <select value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: e.target.value })} style={{ padding: 9, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text, width: '100%' }}>
               <option value="">-- Supplier (Optional) --</option>
@@ -770,7 +771,7 @@ export default function InventoryLabelsPanel({
               <label style={{ fontSize: 12, fontWeight: 700 }}>
                 Unit
                 <select value={editItem.unit} onChange={(e) => setEditItem({ ...editItem, unit: e.target.value })} style={{ width: '100%', marginTop: 4, padding: 8, borderRadius: 8, border: `1px solid ${theme.border}`, background: theme.bg, color: theme.text }}>
-                  {['pcs', 'pack', 'kg', 'g', 'ltr', 'strip', 'box', 'carton', 'pair', 'suit', 'ft', 'mtr', 'service'].map((u) => <option key={u} value={u}>{u}</option>)}
+                  {[...new Set([...shopUnits, ...(editItem.unit ? [editItem.unit] : [])])].map((u) => <option key={u} value={u}>{u}</option>)}
                 </select>
               </label>
               <label style={{ gridColumn: '1 / -1', fontSize: 12, fontWeight: 700 }}>

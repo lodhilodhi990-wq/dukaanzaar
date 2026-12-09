@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { searchSmartAutocomplete } from '../../lib/catalogueEngine';
 import { printReceiptSmart, getAutoPrintEnabled } from '../../lib/usbPrinter';
+import { shopSupportsWeightBilling } from '../../data/businessTaxonomy';
 import ProductThumbnail from './ProductThumbnail';
 import {
   offlineSearchAutocomplete,
@@ -67,6 +68,8 @@ export default function PosTerminalPanel({
     customerId: '',
     note: ''
   };
+
+  const allowWeightToggle = shopSupportsWeightBilling(shop);
 
   const updateCurrentBill = (updater) => {
     setHeldBills((prev) =>
@@ -648,24 +651,26 @@ export default function PosTerminalPanel({
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4, gap: 6, flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                     <span style={{ fontSize: 11, color: theme.muted }}>{it.price} / {lineBasis === 1000 ? 'kg' : it.unit}</span>
-                    <button
-                      type="button"
-                      title="Toggle per-KG / gram weight billing"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        updateCurrentBill((b) => ({
-                          ...b,
-                          items: b.items.map((x, i) => {
-                            if (i !== idx) return x;
-                            const nextBasis = Number(x.basis || 1) === 1000 ? 1 : 1000;
-                            return { ...x, basis: nextBasis, qty: nextBasis === 1000 ? 250 : 1 };
-                          })
-                        }));
-                      }}
-                      style={{ fontSize: 10, padding: '2px 5px', borderRadius: 5, border: `1px solid ${theme.border}`, background: lineBasis === 1000 ? theme.primary : theme.bg, color: lineBasis === 1000 ? '#fff' : theme.muted, cursor: 'pointer', fontWeight: 700 }}
-                    >
-                      {lineBasis === 1000 ? '⚖️ g/kg ON' : '⚖️ g/kg'}
-                    </button>
+                    {(allowWeightToggle || isWeight) && (
+                      <button
+                        type="button"
+                        title="Toggle per-KG / gram weight billing"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateCurrentBill((b) => ({
+                            ...b,
+                            items: b.items.map((x, i) => {
+                              if (i !== idx) return x;
+                              const nextBasis = Number(x.basis || 1) === 1000 ? 1 : 1000;
+                              return { ...x, basis: nextBasis, qty: nextBasis === 1000 ? 250 : 1 };
+                            })
+                          }));
+                        }}
+                        style={{ fontSize: 10, padding: '2px 5px', borderRadius: 5, border: `1px solid ${theme.border}`, background: lineBasis === 1000 ? theme.primary : theme.bg, color: lineBasis === 1000 ? '#fff' : theme.muted, cursor: 'pointer', fontWeight: 700 }}
+                      >
+                        {lineBasis === 1000 ? '⚖️ g/kg ON' : '⚖️ g/kg'}
+                      </button>
+                    )}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     <button type="button" onClick={() => updateCurrentBill((b) => ({ ...b, items: b.items.map((x, i) => (i === idx ? { ...x, qty: Math.max(0, Number(x.qty || 0) - (lineBasis === 1000 ? 50 : 1)) } : x)).filter((x) => Number(x.qty) > 0) }))} style={{ width: 24, height: 24, borderRadius: 6, border: `1px solid ${theme.border}`, background: theme.surface, color: theme.text, cursor: 'pointer', fontWeight: 700 }}>-</button>
